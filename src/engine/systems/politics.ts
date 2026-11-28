@@ -129,7 +129,7 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
 
     // unrest, relative to the country's own baseline
     const u = P.unrestW;
-    const uLogit = logit(f.unrest0[c]) + u.misery * (mis - f.misery0[c]) + u.approval * (0.5 - f.approval[c])
+    const uLogit = logit(f.unrest0[c]) + u.misery * (mis - f.misery0[c]) + u.approval * (0.5 - f.approval[c]) + u.poverty * (f.poverty[c] - f.poverty0[c])
       + u.legitimacy * (f.legit0[c] - f.legit[c]) + u.polarisation * (f.relPolar[c] - f.polar0[c]) + u.youth * (youthShare(st, c) - f.youth0[c])
       + p.conflict.damage.unrest * (f.warLoad[c] - f.warLoad0[c]); // fighting on the territory, relative to the start
     const prevUnrest = f.unrest[c];

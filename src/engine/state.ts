@@ -35,6 +35,9 @@ export const FIELDS = [
   // education (systems/education.ts): adults' mean years of schooling (25+) and its start value, children's expected years
   // and residual, expected years ~15 years ago (pipeline), schooling of this year's 25-year-olds, test scores of pupils
   // and of the adult population, test-score residual
+  // inequality and poverty (systems/poverty.ts): Gini (0-100) and its start value, log survey income per unit of GDP,
+  // share of people below the poverty line and its start value
+  'gini', 'gini0', 'povM', 'poverty', 'poverty0',
   'eduYears', 'eduYears0', 'eduExp', 'eduExpResid', 'eduPipe', 'eduEntry0', 'learn', 'learnAdult', 'learnResid',
   // governance (static in Phase 1, WGI scale ≈ -2.5..2.5)
   'wgiVoice', 'wgiStability', 'wgiEffectiveness', 'wgiRuleOfLaw', 'wgiCorruption',
@@ -81,7 +84,7 @@ export const AGES = 101;
 export const cohortIndex = (c: number, sex: number) => (c * 2 + sex) * AGES;
 
 /** Yearly history series recorded for charts (Float32 to halve memory). */
-export const HIST_FIELDS = ['pop', 'gdp', 'gdpPc', 'tfr', 'lifeExp', 'debtRatio', 'milCap', 'old', 'school'] as const;
+export const HIST_FIELDS = ['pop', 'gdp', 'gdpPc', 'tfr', 'lifeExp', 'debtRatio', 'milCap', 'old', 'school', 'poverty'] as const;
 export type HistField = (typeof HIST_FIELDS)[number];
 
 /** A politically relevant ethnic group (Ethnic Power Relations). c: the country it lives in now; size: share of that

@@ -138,6 +138,8 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
             <Stat label="Inflation" value={`${f.inflation.toFixed(1)}%`} tone={f.inflation > 15 ? 'bad' : f.inflation > 6 ? 'warn' : 'good'} />
             <Stat label="Government debt" value={fmtPct(f.debt / f.gdp)} note="of the economy" tone={f.debt / f.gdp > 1.2 ? 'bad' : f.debt / f.gdp > 0.8 ? 'warn' : undefined} />
             <Stat label="Trade" value={`${f.tradeShare.toFixed(0)}%`} note="exports + imports, of the economy" />
+            <Stat label="Living in poverty" value={fmtPct(f.poverty, f.poverty < 0.1 ? 1 : 0)} arrow={trend(h.poverty)} note="under $3 a day" tone={f.poverty > 0.3 ? 'bad' : f.poverty > 0.1 ? 'warn' : 'good'} />
+            <Stat label="Inequality (Gini)" value={f.gini.toFixed(0)} note={f.gini > 45 ? 'very unequal' : f.gini > 35 ? 'unequal' : 'fairly equal'} />
           </div>
           <div className="sectors" aria-label="What the economy is made of">
             <i style={{ flex: f.agriShare }} className="agri" title="Farming" /><i style={{ flex: f.indShare }} className="ind" title="Industry" /><i style={{ flex: Math.max(0, 1 - f.agriShare - f.indShare) }} className="serv" title="Services" />
@@ -266,6 +268,8 @@ function DataTab({ b, detail }: { b: Baseline; detail: CountryDetail }) {
     ['Inflation %', f.inflation.toFixed(1), fmtNum(bf.inflation?.v ?? NaN), 'inflation'],
     ['Government debt % of GDP', (100 * f.debt / f.gdp).toFixed(0), fmtNum(bf.govDebt?.v ?? NaN), 'govDebt'],
     ['Military spending % of GDP', bf.milexShare ? (100 * f.milexShare).toFixed(1) : '—', bf.milexShare ? fmtNum(bf.milexShare.v) : '—', 'milexShare'],
+    ['Living under $3 a day %', (100 * f.poverty).toFixed(1), fmtNum(bf.poverty?.v ?? NaN), 'poverty'],
+    ['Inequality (Gini)', f.gini.toFixed(1), fmtNum(bf.gini?.v ?? NaN), 'gini'],
     ["Adults' years of schooling", f.eduYears.toFixed(1), fmtNum(bf.schoolYears?.v ?? NaN), 'schoolYears'],
     ["Children's expected years of school", f.eduExp.toFixed(1), fmtNum(bf.expectedYears?.v ?? NaN), 'expectedYears'],
     ['Learning (harmonised test scores)', f.learn.toFixed(0), fmtNum(bf.learning?.v ?? NaN), 'learning'],
