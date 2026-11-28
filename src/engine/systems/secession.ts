@@ -47,7 +47,8 @@ export function extendBaseline(b: Baseline, ns: NewState): Baseline {
   };
 }
 
-/** The new state (index c) takes its parent's trade partners and the parent; partners append it to their lists. */
+/** The new state (index c) takes its parent's trade partners, at the parent's intensities, and the parent (gravity
+ *  factor); partners append it to their lists. */
 export function extendTrade(t: TradeNet, b: Baseline, p: Params, parent: number, c: number): void {
   const cs = b.countries, contig = contiguity(b);
   const factor = (i: number, j: number) => {
@@ -56,13 +57,13 @@ export function extendTrade(t: TradeNet, b: Baseline, p: Params, parent: number,
   };
   const ps = Int32Array.from([...t.partners[parent], parent]);
   t.partners.push(ps);
-  t.dist.push(Float64Array.from(ps, (j) => factor(c, j)));
+  t.dist.push(Float64Array.from(ps, (j, k) => (j === parent ? t.gravScale * factor(c, j) : t.dist[parent][k])));
   t.mult.push(new Float64Array(ps.length).fill(1));
-  for (const j of ps) {
+  ps.forEach((j, k) => { // symmetric: each partner sees the new state at the same factor
     t.partners[j] = Int32Array.from([...t.partners[j], c]);
-    t.dist[j] = Float64Array.from([...t.dist[j], factor(j, c)]);
+    t.dist[j] = Float64Array.from([...t.dist[j], t.dist[c][k]]);
     t.mult[j] = Float64Array.from([...t.mult[j], 1]);
-  }
+  });
   const grow = (a: Float64Array, v: number) => { const o = new Float64Array(a.length + 1); o.set(a); o[a.length] = v; return o; };
   t.a = grow(t.a, t.a[parent]); t.b = grow(t.b, t.b[parent]);
 }
