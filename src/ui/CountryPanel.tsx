@@ -138,6 +138,7 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
             <Stat label="Inflation" value={`${f.inflation.toFixed(1)}%`} tone={f.inflation > 15 ? 'bad' : f.inflation > 6 ? 'warn' : 'good'} />
             <Stat label="Government debt" value={fmtPct(f.debt / f.gdp)} note="of the economy" tone={f.debt / f.gdp > 1.2 ? 'bad' : f.debt / f.gdp > 0.8 ? 'warn' : undefined} />
             <Stat label="Trade" value={`${f.tradeShare.toFixed(0)}%`} note="exports + imports, of the economy" />
+ {f.crisis > 0 && <Stat label="Banking crisis" value="under way" tone="bad" note={`since ${civilFromDays(f.crisisLast).y}: credit is scarce and output has fallen`} />}
             <Stat label="Living in poverty" value={fmtPct(f.poverty, f.poverty < 0.1 ? 1 : 0)} arrow={trend(h.poverty)} note="under $3 a day" tone={f.poverty > 0.3 ? 'bad' : f.poverty > 0.1 ? 'warn' : 'good'} />
             <Stat label="Inequality (Gini)" value={f.gini.toFixed(0)} note={f.gini > 45 ? 'very unequal' : f.gini > 35 ? 'unequal' : 'fairly equal'} />
           </div>

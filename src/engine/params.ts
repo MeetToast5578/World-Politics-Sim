@@ -71,6 +71,16 @@ export const DEFAULT_PARAMS = {
    *  added per year per unit of warLoad (assumption; conflict raises inequality, Bircan, Brück & Vothknecht 2017). */
   poverty: { line: 3 * 365, giniYears: 20, giniWar: 0.3 },
 
+  /** Banking crises (systems/finance.ts). Onset log-odds: −gap × output gap (recessions; Demirgüç-Kunt & Detragiache
+   *  1998), + inflation per 10 points, + debt per unit of debt/GDP above 0.6, + contagion × export-weighted share of
+   *  partners in crisis (Kaminsky & Reinhart 2000); signs from the literature, sizes assumptions. Level solved at t0 to
+   *  the observed onset rate. outputLoss / outputLossLater: cut to the business cycle at onset and in each later
+   *  crisis year (lasting TFP loss), set so growth in onset years drops as observed (npm run crises). fiscalCost:
+   *  share of GDP added to public debt at onset (Laeven & Valencia 2018: median direct fiscal cost ≈ 6-7% of GDP).
+   *  cycleRho, cycleSd: yearly persistence and stationary s.d. (log-odds) of the global financial cycle, set so the
+   *  largest yearly wave approaches 2008's (npm run crises). */
+  finance: { gap: 8, inflation: 0.3, debt: 1.0, contagion: 3, outputLoss: 0.05, outputLossLater: 0.015, fiscalCost: 0.067, cycleRho: 0.5, cycleSd: 0.8 },
+
   // --- economy (Solow growth with technology diffusion) ---
   /** Capital share in Cobb-Douglas output. Gollin (2002) finds ~0.3-0.4 after correcting for self-employment. */
   alpha: 0.35,
