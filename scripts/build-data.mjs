@@ -42,6 +42,7 @@ const SOURCES = {
   DERIVED: { name: 'Derived from geometry (Natural Earth 1:50m)', url: '', license: 'Public domain' },
   ARCHIGOS: { name: 'Archigos 4.1, a data set on leaders 1875-2015 (Goemans, Gleditsch & Chiozza 2009)', url: 'http://ksgleditsch.com/archigos.html', license: 'Free for research with citation' },
   IMF_IMTS: { name: 'IMF International Trade in Goods (IMTS), exports FOB by partner', url: 'https://data.imf.org/', license: 'IMF terms: free reuse with attribution' },
+  GFDD: { name: 'World Bank Global Financial Development Database, banking crisis dummy GFDD.OI.19 (from Laeven & Valencia 2018)', url: 'https://www.worldbank.org/en/publication/gfdr/data/global-financial-development-database', license: 'CC BY 4.0' },
   WPP: { name: 'UN World Population Prospects 2024, demographic indicators, medium variant', url: 'https://population.un.org/wpp/', license: 'CC BY 3.0 IGO' },
   HDR: { name: 'UNDP Human Development Report 2025, composite indices time series (mean and expected years of schooling, from Barro-Lee, UNESCO UIS and others)', url: 'https://hdr.undp.org/data-center/documentation-and-downloads', license: 'CC BY 3.0 IGO' },
   HCI: { name: 'World Bank Human Capital Index (harmonised test scores, Patrinos & Angrist)', url: 'https://www.worldbank.org/en/publication/human-capital', license: 'CC BY 4.0' },
@@ -741,6 +742,43 @@ async function bilateralTrade(countries) {
   return { year: REF_YEAR, s: 'IMF_IMTS', reporters: new Set([...x.keys()].map((key) => key.split('|')[0])).size, pairs };
 }
 
+// Systemic banking crises (Laeven & Valencia, via the World Bank's Global Financial Development Database, GFDD.OI.19,
+// 1970-2017): base rate of onsets per country-year at risk, spell lengths, the largest yearly wave, the growth drop in
+// onset years, and each country's last crisis year. Only years up to the reference year are used.
+async function bankingCrises(countries) {
+  const to = Math.min(REF_YEAR, 2017), from = 1980;
+  const rows = JSON.parse(await cached('wb_GFDD.OI.19.json', 'https://api.worldbank.org/v2/country/all/indicator/GFDD.OI.19?format=json&per_page=20000&date=1970:2017&source=32'))[1] || [];
+  const growthRows = JSON.parse(await cached('wb_growth_1977_2017.json', 'https://api.worldbank.org/v2/country/all/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=20000&date=1977:2017&source=2'))[1] || [];
+  const s = {}, g = {};
+  for (const r of rows) if (r.countryiso3code && r.value != null) (s[r.countryiso3code] ??= {})[+r.date] = r.value;
+  for (const r of growthRows) if (r.countryiso3code && r.value != null) (g[r.countryiso3code] ??= {})[+r.date] = r.value;
+  const codes = new Set(countries.flatMap((c) => c.members.map((m) => m.dataCode)));
+  let onsets = 0, atRisk = 0;
+  const spells = [], perYear = {}, drops = [], last = {};
+  for (const [iso, ys] of Object.entries(s)) {
+    if (!codes.has(iso)) continue;
+    for (let y = from; y <= to; y++) {
+      if (ys[y] === 1) last[iso] = y;
+      if (ys[y] == null || ys[y - 1] == null || ys[y - 1] === 1) continue;
+      atRisk++;
+      if (ys[y] !== 1) continue;
+      onsets++; perYear[y] = (perYear[y] ?? 0) + 1;
+      let len = 0; while (ys[y + len] === 1 && y + len <= to) len++;
+      spells.push(len);
+      const gr = g[iso], pre = [1, 2, 3].map((k) => gr?.[y - k]).filter((v) => v != null);
+      if (gr?.[y] != null && gr?.[y + 1] != null && pre.length === 3) drops.push((gr[y] + gr[y + 1]) / 2 - pre.reduce((a, v) => a + v, 0) / 3);
+    }
+  }
+  const med = (xs) => { const t = xs.slice().sort((a, b) => a - b); return t.length ? t[t.length >> 1] : null; };
+  const byId = {};
+  for (const c of countries) { const y = Math.max(...c.members.map((m) => last[m.dataCode] ?? -Infinity)); if (y > 0) byId[c.id] = y; }
+  return {
+    from, to, onsets, rate: +(onsets / atRisk).toFixed(4), medianSpell: med(spells), meanSpell: +(spells.reduce((a, x) => a + x, 0) / spells.length).toFixed(2),
+    maxWave: Math.max(...Object.values(perYear)), maxWaveYear: +Object.entries(perYear).sort((a, b) => b[1] - a[1])[0][0],
+    growthDrop: +(med(drops) ?? 0).toFixed(2), lastCrisis: byId,
+  };
+}
+
 // UN World Population Prospects 2024 (medium variant): mean age of childbearing at the reference year (model input),
 // and the UN's projections for 2050 and 2100 (validation only; never read by the simulation)
 async function wpp() {
@@ -1100,6 +1138,8 @@ async function main() {
   const grievances = await conflictHistory(countries);
   const conflict = await conflicts(countries);
   const orgs = organisations(countries);
+  const crises = await bankingCrises(countries);
+  console.log('banking crises', JSON.stringify({ ...crises, lastCrisis: Object.keys(crises.lastCrisis).length }));
   const tradeFlows = await bilateralTrade(countries);
   console.log('bilateral trade', tradeFlows.pairs.length, 'pairs from', tradeFlows.reporters, 'reporters');
   const ruling = await rulingParties(regions, countries);
@@ -1157,7 +1197,7 @@ async function main() {
       indicators: Object.fromEntries(Object.entries(allFields).map(([k, [s, code, agg]]) => [k, { source: s, code, agg }])),
       curves, coverage, baseRates: { ...vd.baseRates, alliances: al.rates }, secularisation,
       diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: sanctionYear, foreignPolicy, grievances },
-      tradeFlows, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
+      tradeFlows, crises, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
       religions: RELIGIONS.map(([, label, family]) => ({ label, family })),
     },
     countries: countries.map(({ members, ...c }) => c),

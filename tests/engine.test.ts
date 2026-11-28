@@ -374,6 +374,17 @@ describe('poverty', () => {
   });
 });
 
+describe('banking crises', () => {
+  it('start, cut output and raise public debt, and end', () => {
+    const sim = new Simulation(b, { seed: 5 });
+    years(sim, 30);
+    const ev = sim.st.events.filter((e) => e.k === 'banking_crisis');
+    expect(ev.length).toBeGreaterThan(30); // ~4 a year
+    expect(sim.st.events.some((e) => e.k === 'banking_crisis_over')).toBe(true);
+    expect(ev.every((e) => e.v! > 0 && e.v! < 1)).toBe(true);
+  });
+});
+
 describe('invariants', () => {
   it('ageing and migration conserve people (births and deaths switched off)', () => {
     const sim = new Simulation(b, { seed: 1, params: { siler: { b1: 1.5, b2: 0.09, cA1: 0.02, c0: 0 } } });

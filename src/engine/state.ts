@@ -38,6 +38,8 @@ export const FIELDS = [
   // inequality and poverty (systems/poverty.ts): Gini (0-100) and its start value, log survey income per unit of GDP,
   // share of people below the poverty line and its start value
   'gini', 'gini0', 'povM', 'poverty', 'poverty0',
+  // banking crises (systems/finance.ts): years into the current crisis (0 none), day the last one started
+  'crisis', 'crisisLast',
   'eduYears', 'eduYears0', 'eduExp', 'eduExpResid', 'eduPipe', 'eduEntry0', 'learn', 'learnAdult', 'learnResid',
   // governance (static in Phase 1, WGI scale ≈ -2.5..2.5)
   'wgiVoice', 'wgiStability', 'wgiEffectiveness', 'wgiRuleOfLaw', 'wgiCorruption',
@@ -49,7 +51,7 @@ export type Field = (typeof FIELDS)[number];
 // coupBase and off*: hazard offsets solved at t0 so world event rates match observed base rates
 // offCivil, offWar: armed-conflict onset offsets (same method); warSeq: id of the next war
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
-export const GLOBALS = ['oilLn', 'oilDln', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'ethIn', 'ethEx'] as const;
+export const GLOBALS = ['oilLn', 'oilDln', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
 
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j. */
 export const PAIR_FIELDS = ['trust', 'trust0', 'grievance', 'sancIJ', 'sancJI'] as const;
@@ -139,7 +141,7 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const idx = new Map(cs.map((c, i) => [c.id, i]));
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
-    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, ethIn: 1, ethEx: 1 },
+    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),

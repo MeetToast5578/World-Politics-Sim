@@ -1,6 +1,6 @@
 // Shape of public/data/baseline.json (produced by scripts/build-data.mjs).
 
-export type SourceId = 'NE' | 'WDI' | 'WGI' | 'IMF' | 'WD' | 'NE_EST' | 'IMPUTED' | 'DERIVED' | 'VDEM' | 'WRP' | 'PROXY' | 'CIA_WFB' | 'ATOP' | 'UNGA' | 'CURATED' | 'UCDP' | 'SIPRI' | 'ORGS' | 'FLAGS' | 'HDR' | 'HCI' | 'EPR' | 'WPP' | 'ARCHIGOS' | 'IMF_IMTS';
+export type SourceId = 'NE' | 'WDI' | 'WGI' | 'IMF' | 'WD' | 'NE_EST' | 'IMPUTED' | 'DERIVED' | 'VDEM' | 'WRP' | 'PROXY' | 'CIA_WFB' | 'ATOP' | 'UNGA' | 'CURATED' | 'UCDP' | 'SIPRI' | 'ORGS' | 'FLAGS' | 'HDR' | 'HCI' | 'EPR' | 'WPP' | 'ARCHIGOS' | 'IMF_IMTS' | 'GFDD';
 
 /** A sourced observation: value, reference year, source. */
 export interface Obs { v: number; y: number; s: SourceId }
@@ -85,6 +85,10 @@ export interface Baseline {
     /** Bilateral goods trade at the reference year (IMF IMTS): [country id, country id, X_ab + X_ba in USD], each
      *  country's 40 largest partners */
     tradeFlows?: { year: number; s: string; reporters: number; pairs: [string, string, number][] };
+    /** Systemic banking crises 1980 to min(reference year, 2017) (Laeven & Valencia via GFDD): onset rate per
+     *  country-year at risk, spell lengths, the largest yearly wave, the median growth drop in onset years (percentage
+     *  points), each country's last crisis year */
+    crises?: { from: number; to: number; onsets: number; rate: number; medianSpell: number; meanSpell: number; maxWave: number; maxWaveYear: number; growthDrop: number; lastCrisis: Record<string, number> };
     /** Archigos base rates (validation of systems/leaders.ts) */
     leaders?: { archigos: { period: string; exits: number; exitShares: Record<string, number>; medianTenure: number; medianEntryAge: number; medianExitAge: number } };
     unProjections?: Record<string, { pop2050: number; pop2100: number; tfr2050: number; tfr2100: number; e02050: number; e02100: number }>;

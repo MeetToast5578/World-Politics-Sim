@@ -27,6 +27,7 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Ethnic groups (Ethnic Power Relations): 745 politically relevant groups with size, access to power and homeland provinces; exclusion raises civil-war risk, separatist wars start in homelands, groups gain and lose power, move with secession | implemented (see §3.10) |
 | Leaders: the real leader of every country at the start (Wikidata), simulated successors after every change of government, party handovers, death and ill health in office, succession crises in autocracies; checked against Archigos | implemented (see §3.11); elites as separate actors still planned |
 | Inequality and poverty: Gini from World Bank surveys, share under $3 a day from a lognormal income distribution that moves with growth and inequality; poverty raises unrest | implemented (see §3.12) |
+| Banking crises: onsets driven by recessions, inflation, debt, contagion through trade and a global financial cycle; lasting output loss and bank-rescue costs; checked against Laeven & Valencia | implemented (see §3.13) |
 | Map colours from each country's flag, neighbours kept distinct | implemented |
 | Technology, environment, culture/ideology | design only (Phase 5); full order of remaining work in `docs/REALISM_PLAN.md` |
 
@@ -545,6 +546,22 @@ unrest (log-odds +3 per unit share).
 Validation (2000→2023 backtest): median error 2.9 percentage points against 12.9 for "no change since 2000"; rank
 correlation 0.80. The largest misses (Uzbekistan, Myanmar, Tajikistan) start from old or since-revised surveys.
 
+### 3.13 Banking crises [implemented]
+
+Data: systemic banking crises 1980 to min(reference year, 2017) (Laeven & Valencia, World Bank GFDD.OI.19): onset
+rate 1.9% of country-years at risk, mean length 3.2 years, largest wave 22 (2008), growth in onset years 2.4 points
+below the three years before; each country's last crisis.
+
+Yearly onset log-odds = −8 × output gap + 0.3 per 10 points of inflation + 1.0 × (debt/GDP − 0.6)⁺ + 3 × export-weighted
+share of partners in crisis + a global financial cycle (AR(1), ρ = 0.5, s.d. 0.8; Rey 2013) + an offset solved at t0
+(averaged over the cycle) so the onset rate matches. A crisis cuts TFP by 5% at onset and 1.5% in each later year
+(lasting losses, Cerra & Saxena 2008; catch-up recovers part), adds 6.7% of GDP to public debt (bank rescue), and
+ends with hazard 1/3.2 a year. Unemployment, approval and unrest follow through the existing channels.
+
+Validation (`npm run crises`, 10 worlds × 30 years): onset rate 2.06% (1.92%), largest yearly wave 22 (22), growth drop
+2.56 points (2.43), mean length 2.8 years (3.2; runs end mid-crisis). With crises the 2000→2023 GDP backtest error
+fell from 30.0% to 26.7% and its bias from 9.9% to 4.4%.
+
 ### 3.8 Optional narrative layer
 
 An LLM may later turn recorded events into prose. It receives only event records and state values and cannot write
@@ -562,7 +579,7 @@ from calendar boundary to boundary:
 1 Jan / Apr / Jul / Oct      economy.quarterly (oil price → TFP → domestic cycles → gaps → output, prices, debt)
                              → politics.quarterly (approval → legitimacy → unrest → elections → coups → uprisings
                                → regime categories) → chronicle.quarterly
-every 1 Jan                  demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly → poverty.yearly
+every 1 Jan                  demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly → poverty.yearly → finance.yearly
                              → religion.yearly (secularisation, indices) → diplomacy.yearly (UN position →
                                trust → crises, sanctions, alliances → trade multipliers, sanction costs)
                              → leaders.yearly (deaths, handovers) → ethnic.yearly (inclusion, exclusion) → conflict.yearly (onsets of civil and interstate wars, allies joining)
