@@ -65,6 +65,12 @@ export const DEFAULT_PARAMS = {
   leaders: { entryAge: 54, entryAgeSd: 9, eliteMortality: 0.5, illHealth: 0.36, handover: 0.15, handoverYears: 8, handoverLong: 3,
     succession: { legitimacy: 0.15, coupMemory: 0.5, unrest: 0.05 } },
 
+  /** Poverty (systems/poverty.ts). line: $3.00 a day (2021 PPP) a year, the World Bank's international poverty line
+   *  since 2025 (survey income per unit of GDP is solved at t0, so the line's units are absorbed there). giniYears:
+   *  time for the Gini to return toward its start value (assumption: inequality changes slowly). giniWar: Gini points
+   *  added per year per unit of warLoad (assumption; conflict raises inequality, Bircan, Brück & Vothknecht 2017). */
+  poverty: { line: 3 * 365, giniYears: 20, giniWar: 0.3 },
+
   // --- economy (Solow growth with technology diffusion) ---
   /** Capital share in Cobb-Douglas output. Gollin (2002) finds ~0.3-0.4 after correcting for self-employment. */
   alpha: 0.35,
@@ -143,7 +149,7 @@ export const DEFAULT_PARAMS = {
     unrestYears: 0.5, unrestNoise: 0.02,
     /** Unrest log-odds per unit change from baseline. Signs follow the conflict literature (misery, legitimacy,
      *  youth bulges: Urdal 2006; religious polarisation: Montalvo & Reynal-Querol 2005); magnitudes are assumptions. */
-    unrestW: { misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8 },
+    unrestW: { misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3 },
     instabilityCost: 0.02, // annual output loss per unit of unrest above baseline (Aisen & Veiga 2013 order of magnitude)
     ideologyFiscal: 0.1,   // revenue/GDP moves ±10% of baseline with governing orientation (partisan theory; assumption)
     policyYears: 4,

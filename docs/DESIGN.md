@@ -18,7 +18,7 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Calibration: growth parameters fitted on 2000→2010 and tested out of sample on 2010→2023; persistent growth regimes sized by an accuracy budget | first round implemented (`docs/CALIBRATION.md`) |
 | Military capital stock (perpetual inventory of spending) | implemented; sets fighting strength (§3.6) |
 | Chronicle/news events carrying their causal inputs | implemented |
-| Observer UI: light, plain-language atlas of provinces with country names, animated news ripples, pulsing conflicts, marching front lines, occupied and rebel-held hatching; 33 map modes (8 featured), history bar with rewind, tabbed country view, world summary, news with explanations | implemented |
+| Observer UI: light, plain-language atlas of provinces with country names, animated news ripples, pulsing conflicts, marching front lines, occupied and rebel-held hatching; 35 map modes (8 featured), history bar with rewind, tabbed country view, world summary, news with explanations | implemented |
 | Religion: 31 denominations/sects per country, secularisation, fractionalisation and polarisation | implemented (Phase 3, see §3.3) |
 | Domestic politics: democracy index and regime, approval, legitimacy, unrest, elections, coups, uprisings, regime change; parties (eight families, real ruling party at the start), coalitions, military and council rule | implemented (Phase 3, see §3.4); business, regional and religious elites as separate actors still design |
 | Diplomacy: relations (trust, grievance, threat), defence treaties, sanctions, crises, friend-shoring, "why" inspector; international organisations (EU, AU, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS, SCO) with accession, exit, suspension | implemented (Phase 3b-c, see §3.5) |
@@ -26,6 +26,7 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Education and learning: adults' schooling by cohort replacement, children's expected years, harmonised test scores; human capital in production; effects on fertility, democracy and civil-war risk | implemented (see §3.9) |
 | Ethnic groups (Ethnic Power Relations): 745 politically relevant groups with size, access to power and homeland provinces; exclusion raises civil-war risk, separatist wars start in homelands, groups gain and lose power, move with secession | implemented (see §3.10) |
 | Leaders: the real leader of every country at the start (Wikidata), simulated successors after every change of government, party handovers, death and ill health in office, succession crises in autocracies; checked against Archigos | implemented (see §3.11); elites as separate actors still planned |
+| Inequality and poverty: Gini from World Bank surveys, share under $3 a day from a lognormal income distribution that moves with growth and inequality; poverty raises unrest | implemented (see §3.12) |
 | Map colours from each country's flag, neighbours kept distinct | implemented |
 | Technology, environment, culture/ideology | design only (Phase 5); full order of remaining work in `docs/REALISM_PLAN.md` |
 
@@ -529,6 +530,21 @@ Validation (`npm run leaders`, 10 worlds × 30 years, against Archigos 1975-2015
 9.5% (14.5%: the model's coups follow the calmer 2000s), natural death 5.3% (5.0%), ill health 2.2% (1.8%); age at
 entry 54 (54) and exit 59 (59); median tenure 3.8 years (3.0).
 
+### 3.12 Inequality and poverty [implemented]
+
+Data: World Bank Gini index and share of people below $3.00 a day (2021 PPP, the international line since 2025),
+latest survey in the 8 years before the reference year (151 countries for 2023, 124 for 2000; others regional
+medians, flagged).
+
+Incomes are lognormal: σ from the Gini (G = 2Φ(σ/√2) − 1), mean = m × GDP per person (PPP). m, survey income per unit
+of GDP, is solved at t0 so the headcount matches the survey (median m where there is no usable survey). Poverty is
+then Φ(ln(z/mean)/σ + σ/2): it falls with growth, faster where inequality is low. The Gini returns toward its start
+value (τ = 20 years) and rises by 0.3 points a year per unit of warLoad. A rise in poverty since the start raises
+unrest (log-odds +3 per unit share).
+
+Validation (2000→2023 backtest): median error 2.9 percentage points against 12.9 for "no change since 2000"; rank
+correlation 0.80. The largest misses (Uzbekistan, Myanmar, Tajikistan) start from old or since-revised surveys.
+
 ### 3.8 Optional narrative layer
 
 An LLM may later turn recorded events into prose. It receives only event records and state values and cannot write
@@ -546,7 +562,7 @@ from calendar boundary to boundary:
 1 Jan / Apr / Jul / Oct      economy.quarterly (oil price → TFP → domestic cycles → gaps → output, prices, debt)
                              → politics.quarterly (approval → legitimacy → unrest → elections → coups → uprisings
                                → regime categories) → chronicle.quarterly
-every 1 Jan                  demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly
+every 1 Jan                  demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly → poverty.yearly
                              → religion.yearly (secularisation, indices) → diplomacy.yearly (UN position →
                                trust → crises, sanctions, alliances → trade multipliers, sanction costs)
                              → leaders.yearly (deaths, handovers) → ethnic.yearly (inclusion, exclusion) → conflict.yearly (onsets of civil and interstate wars, allies joining)

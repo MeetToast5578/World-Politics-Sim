@@ -13,6 +13,7 @@ import { transferTerritory } from '../src/engine/systems/conflict';
 import { educationYearly, humanCapital } from '../src/engine/systems/education';
 import { exclusion, rebelGroup } from '../src/engine/systems/ethnic';
 import { leaderAge, newLeader } from '../src/engine/systems/leaders';
+import { normCdf, normInv } from '../src/engine/systems/poverty';
 
 const b = loadBaseline();
 const years = (sim: Simulation, n: number) => sim.advanceTo(addMonths(sim.st.day, 12 * n));
@@ -358,6 +359,18 @@ describe('leaders', () => {
     expect(st.f.leaderReal.reduce((a, x) => a + x, 0)).toBeLessThan(10);
     for (let c = 0; c < st.n; c++) expect(leaderAge(st, c)).toBeLessThan(110);
     expect(st.events.some((e) => e.k === 'leader_died' || e.k === 'leader_retired')).toBe(true);
+  });
+});
+
+describe('poverty', () => {
+  it('normal CDF and its inverse agree; the start reproduces the World Bank headcount', () => {
+    for (const p of [0.001, 0.02, 0.3, 0.5, 0.9, 0.999]) expect(normCdf(normInv(p))).toBeCloseTo(p, 6);
+    const sim = new Simulation(b, { seed: 1 });
+    for (const id of ['IND', 'NGA', 'BRA', 'IDN']) {
+      const c = sim.st.ids.indexOf(id), o = b.countries[c].fields.poverty!;
+      if (o.s === 'IMPUTED' || o.v < 0.2) continue;
+      expect(100 * sim.st.f.poverty[c]).toBeCloseTo(o.v, 1);
+    }
   });
 });
 

@@ -133,6 +133,8 @@ const WDI = {
   unemployment: ['WDI', 'SL.UEM.TOTL.ZS', 'wavg'],
   gdp: ['WDI', 'NY.GDP.MKTP.CD', 'sum'],
   gdpPpp: ['WDI', 'NY.GDP.MKTP.PP.CD', 'sum'],
+  gini: ['WDI', 'SI.POV.GINI', 'wavg'],
+  poverty: ['WDI', 'SI.POV.DDAY', 'wavg'], // % below $3.00 a day (2021 PPP)
   inflation: ['WDI', 'FP.CPI.TOTL.ZG', 'gavg'],
   investment: ['WDI', 'NE.GDI.TOTL.ZS', 'gavg'],
   trade: ['WDI', 'NE.TRD.GNFS.ZS', 'gavg'],
