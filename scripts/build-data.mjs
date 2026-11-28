@@ -41,6 +41,7 @@ const SOURCES = {
   IMPUTED: { name: 'Imputed: median of countries in the same World Bank region', url: '', license: 'Model assumption' },
   DERIVED: { name: 'Derived from geometry (Natural Earth 1:50m)', url: '', license: 'Public domain' },
   ARCHIGOS: { name: 'Archigos 4.1, a data set on leaders 1875-2015 (Goemans, Gleditsch & Chiozza 2009)', url: 'http://ksgleditsch.com/archigos.html', license: 'Free for research with citation' },
+  IMF_IMTS: { name: 'IMF International Trade in Goods (IMTS), exports FOB by partner', url: 'https://data.imf.org/', license: 'IMF terms: free reuse with attribution' },
   WPP: { name: 'UN World Population Prospects 2024, demographic indicators, medium variant', url: 'https://population.un.org/wpp/', license: 'CC BY 3.0 IGO' },
   HDR: { name: 'UNDP Human Development Report 2025, composite indices time series (mean and expected years of schooling, from Barro-Lee, UNESCO UIS and others)', url: 'https://hdr.undp.org/data-center/documentation-and-downloads', license: 'CC BY 3.0 IGO' },
   HCI: { name: 'World Bank Human Capital Index (harmonised test scores, Patrinos & Angrist)', url: 'https://www.worldbank.org/en/publication/human-capital', license: 'CC BY 4.0' },
@@ -714,6 +715,30 @@ async function ethnicGroups(countries, regions, provinces) {
   };
 }
 
+// Bilateral goods trade: IMF International Trade in Goods (IMTS, successor of DOTS), exports FOB by reporter and
+// partner at the reference year. Pair totals X_ij + X_ji (each direction as its exporter reports it); each country keeps
+// its largest partners (the simulation's partner sets are drawn from these).
+async function bilateralTrade(countries) {
+  const txt = await cached(`imts_XG_${REF_YEAR}.csv`, `https://api.imf.org/external/sdmx/2.1/data/IMTS/.XG_FOB_USD..A?startPeriod=${REF_YEAR}&endPeriod=${REF_YEAR}`, { headers: { Accept: 'application/vnd.sdmx.data+csv;version=1.0.0' } });
+  const [h, ...rows] = parseCsv(txt);
+  const k = Object.fromEntries(h.map((x, i) => [x, i]));
+  const byCode = new Map(countries.flatMap((c) => c.members.map((m) => [m.dataCode, c.id])));
+  const x = new Map(); // "A|B" -> exports A→B
+  for (const r of rows) {
+    const a = byCode.get(r[k.COUNTRY]), b = byCode.get(r[k.COUNTERPART_COUNTRY]), v = +r[k.OBS_VALUE];
+    if (!a || !b || a === b || !(v > 0)) continue;
+    x.set(`${a}|${b}`, (x.get(`${a}|${b}`) ?? 0) + v);
+  }
+  const total = new Map();
+  for (const [key, v] of x) { const [a, b] = key.split('|'), pk = a < b ? `${a}|${b}` : `${b}|${a}`; total.set(pk, (total.get(pk) ?? 0) + v); }
+  const per = {};
+  for (const [pk, v] of total) for (const id of pk.split('|')) (per[id] ??= []).push([pk, v]);
+  const keep = new Set();
+  for (const list of Object.values(per)) for (const [pk] of list.sort((p, q) => q[1] - p[1]).slice(0, 40)) keep.add(pk);
+  const pairs = [...keep].sort().map((pk) => [...pk.split('|'), Math.round(total.get(pk))]);
+  return { year: REF_YEAR, s: 'IMF_IMTS', reporters: new Set([...x.keys()].map((key) => key.split('|')[0])).size, pairs };
+}
+
 // UN World Population Prospects 2024 (medium variant): mean age of childbearing at the reference year (model input),
 // and the UN's projections for 2050 and 2100 (validation only; never read by the simulation)
 async function wpp() {
@@ -1073,6 +1098,8 @@ async function main() {
   const grievances = await conflictHistory(countries);
   const conflict = await conflicts(countries);
   const orgs = organisations(countries);
+  const tradeFlows = await bilateralTrade(countries);
+  console.log('bilateral trade', tradeFlows.pairs.length, 'pairs from', tradeFlows.reporters, 'reporters');
   const ruling = await rulingParties(regions, countries);
   for (const c of countries) c.rulingParty = ruling[c.id] ?? null;
   const lead = await leaders(regions, countries), arch = await archigos();
@@ -1128,7 +1155,7 @@ async function main() {
       indicators: Object.fromEntries(Object.entries(allFields).map(([k, [s, code, agg]]) => [k, { source: s, code, agg }])),
       curves, coverage, baseRates: { ...vd.baseRates, alliances: al.rates }, secularisation,
       diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: sanctionYear, foreignPolicy, grievances },
-      unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
+      tradeFlows, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
       religions: RELIGIONS.map(([, label, family]) => ({ label, family })),
     },
     countries: countries.map(({ members, ...c }) => c),

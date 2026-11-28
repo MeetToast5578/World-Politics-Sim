@@ -16,7 +16,8 @@
     "conflicts": "tsx src/headless/conflictProbe.ts",
     "calibrate": "tsx src/headless/calibrate.ts",
     "un": "tsx src/headless/unCompare.ts",
-    "leaders": "tsx src/headless/leadersProbe.ts"
+    "leaders": "tsx src/headless/leadersProbe.ts",
+    "trade": "tsx src/headless/tradeCheck.ts"
   },
   "dependencies": {
     "@fontsource/lexend": "^5.2.11",

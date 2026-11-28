@@ -173,10 +173,13 @@ r = 1.5% + 3%·max(0, d − max(0.6, d_ref)),  pb = pb₀ + 0.04(d − d_ref),  
 yearly: agriculture / industry shares relax to income curves; trade openness recomputed
 ```
 
-**Trade network.** Bilateral exports X_ij = a_i b_j Y_i Y_j / Y_W · D_ij^(−1) · e^(0.6·contiguity) over each
-country's 20 largest gravity partners (symmetrised). a, b are fitted by iterative proportional fitting so every
-country's exports and imports match its observed trade/GDP ratio. No bilateral trade data is used yet, so the
-partner pattern is a model estimate. Dividing by world GDP (structural gravity) keeps shares stable under uniform
+**Trade network.** Bilateral exports X_ij = a_i b_j Y_i Y_j / Y_W · τ_ij over each country's 20 largest observed
+partners (symmetrised). τ_ij is the pair's observed intensity (X_ij + X_ji)/(Y_i Y_j) from IMF bilateral goods trade
+(IMTS) at the reference year; pairs and countries without data (8 small entities) use the gravity factor
+D_ij^(−1) · e^(0.6·contiguity) scaled to the same units by the median ratio over observed pairs. A new state inherits
+its parent's partner intensities. a, b are fitted by iterative proportional fitting so every country's exports and
+imports match its observed trade/GDP ratio. Out of sample (`npm run trade`: start 2010, compare 2023) 68% of each
+country's actual top-5 partners are in the model's top 5, against 42% with the gravity estimate used before. Dividing by world GDP (structural gravity) keeps shares stable under uniform
 growth. The first version omitted this, and over two centuries export shares grew with world GDP until spillovers
 blew up; the 300-year NaN test now guards this.
 
@@ -632,7 +635,7 @@ licence compatibility to check), terrain/elevation rasters (Natural Earth / ETOP
 | Phase | Deliverable | Exit test |
 |---|---|---|
 | 1 ✅ | Baseline data pipeline, engine core, demography & economy prototypes, save/load/rewind/branch, map UI | invariants + reproducibility tests green; UI drives the worker |
-| 2 ✅ | Single-year age × sex cohorts; Siler life tables; sectors; oil price; inflation; procyclical investment; gravity trade network; 2000 baseline and backtest | backtest 2000→2023 reported per region with naive benchmarks and sensitivity (`docs/BACKTEST.md`). Deferred: resource reserves and depletion, exchange rates, bilateral trade data |
+| 2 ✅ | Single-year age × sex cohorts; Siler life tables; sectors; oil price; inflation; procyclical investment; gravity trade network; 2000 baseline and backtest | backtest 2000→2023 reported per region with naive benchmarks and sensitivity (`docs/BACKTEST.md`). Deferred: resource reserves and depletion, exchange rates (bilateral trade data added with realism step F) |
 | 3 (part) ✅ | Religion (31 denominations, secularisation, polarisation); aggregate domestic politics: democracy, regimes, approval, legitimacy, unrest, elections, coups, uprisings | coup and regime-transition rates vs. Powell & Thyne and V-Dem 2001-2023 (§3.4); democracy in the backtest |
 | 3b ✅ | Diplomacy: relations graph, ATOP defence treaties, sanctions (curated 2023 programmes, UN regimes), crises, friend-shoring; trust inspector | alliance and crisis rates vs. ATOP / ICB (§3.5) |
 | 3c ✅ | Parties (real ruling party from Wikidata, simulated party families, seats, coalitions), military and council rule; international organisations with accession, exit and suspension | consistency tests; organisation rates of the observed order (§3.4, §3.5). Deferred: elites as separate veto players |
