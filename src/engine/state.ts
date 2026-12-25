@@ -14,12 +14,14 @@ export const FIELDS = [
   'gdp', 'gdpPrevQ', 'gdpPrevY', 'trend', 'K', 'A', 'tfpDrift', 'cycle', 'gap', 'cycleSd', 'sInv', 'sStruct', 'invResid', 'pppRatio', 'unemp', 'unempStar',
   'lfRate', 'negQ', 'absorb', 'inflation', 'piE', 'oilExp', 'rents', 'agriShare', 'indShare', 'agriResid', 'indResid', 'tradeShare',
   // public finance
-  // levers: rev0 (tax take the government aims for), pb0 (primary balance it aims for), milex0 (peacetime army budget);
+  // levers: rev0 (tax take the government aims for), pb0 (primary balance it aims for without debt), milex0 (peacetime army budget);
   // revShare, civShare, milexShare: taxes, civil and military spending now (shares of GDP); *Used: the level people and
-  // firms are used to; *Ref: the level at the start
+  // firms are used to; *Ref: the level the economy's growth has settled to
   'debt', 'revShare', 'civShare', 'pb0', 'debtRatio0', 'revUsed', 'civUsed', 'milUsed', 'revRef', 'civRef',
+  'shutOut', // years until lenders return after a default
   // military
-  'milexShare', 'milCap', 'afRate', 'milex0',
+  // risk: chance of armed clashes within a year as the government sees it
+  'milexShare', 'milCap', 'afRate', 'milex0', 'risk',
   // armed conflict: warLoad = log(1 + battle deaths per person-year on the territory / 1e-4); warMem: conflict-trap memory;
   // warUsed: the warLoad the economy has adapted to
   'warLoad', 'warLoad0', 'warUsed', 'warMem',
@@ -56,7 +58,7 @@ export type Field = (typeof FIELDS)[number];
 // coupBase and off*: hazard offsets solved at t0 so world event rates match observed base rates
 // offCivil: civil-conflict onset; offWar: how readily governments escalate a crisis (same method); warSeq, crisisSeq: next ids
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
-export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'crisisSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
+export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'milNorm', 'warSeq', 'crisisSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
 
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j;
  *  claim: weight of a quarrel no settlement has ended (0 none, 1 a claim to the whole country). */
@@ -163,7 +165,7 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const idx = new Map(cs.map((c, i) => [c.id, i]));
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
-    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, crisisSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
+    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, milNorm: 0, warSeq: 1, crisisSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], crises: [], refugees: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),

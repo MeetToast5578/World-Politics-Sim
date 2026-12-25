@@ -583,6 +583,11 @@ since 1990 ([design, section 3.5](DESIGN.md)). In 600 simulated years China and 
 Iran and Iraq fight 15 times instead of 41. While checking it I found Australia counted three times over in the data, as the
 world's third-largest economy; it is fixed.
 
+Governments also make a budget every January now, the way 151 real governments have since 1990. Before, a surplus or deficit
+of the first year lasted for ever. From 2000 to 2025 public debt now misses by 23 points of GDP instead of 33 (25 if nothing
+changed), and five years ahead the large countries' debts come close to the IMF's own forecast. A government that sees more
+danger spends more on its army, by the amount found in 165 real countries.
+
 ### Phase 2: the first playable version
 
 - Pick a country, get a briefing, choose ambitions.

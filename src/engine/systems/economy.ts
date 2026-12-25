@@ -46,6 +46,9 @@ function fiscalGap(st: WorldState, p: Params, c: number): number {
   return slumpFactor(p, f.gap[c]) * (m * spend - k.taxMultiplier * (f.revShare[c] - f.revUsed[c]));
 }
 
+/** Taxes (share of GDP) the government is heading for: its aim, leaning with its place between left and right. */
+export const taxPlan = (st: WorldState, p: Params, c: number) => st.f.rev0[c] * (1 + p.politics.ideologyFiscal * st.f.ideology[c]);
+
 /** Military spending above the peacetime level that is paid by borrowing. */
 const warBorrowing = (st: WorldState, p: Params, c: number) => p.fiscal.warBorrowed * Math.max(0, st.f.milexShare[c] - st.f.milex0[c]);
 
@@ -75,15 +78,17 @@ export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
     f.wgiVoice[c] = v('wgiVoice'); f.wgiStability[c] = v('wgiStability'); f.wgiEffectiveness[c] = v('wgiEffectiveness');
     f.wgiRuleOfLaw[c] = v('wgiRuleOfLaw'); f.wgiCorruption[c] = v('wgiCorruption');
     f.absorb[c] = 1 / (1 + Math.exp(-p.absorbSlope * f.wgiEffectiveness[c]));
-    // public finance: primary balance implied by the overall balance and the interest bill
+    // public finance
     f.debt[c] = (v('govDebt') / 100) * Y;
     f.debtRatio0[c] = f.debt[c] / Y;
     f.revShare[c] = f.revUsed[c] = f.revRef[c] = v('govRevenue') / 100;
     f.milexShare[c] = f.milUsed[c] = v('milexShare', 0) / 100;
     // the peacetime army budget; of countries already in an interstate war, at most what mobilisation starts from
     f.milex0[c] = atWar.has(bc.id) ? Math.min(f.milexShare[c], p.conflict.mobilise.base) : f.milexShare[c];
-    const pb = v('govBalance') / 100 + p.realRate * f.debtRatio0[c];
-    f.pb0[c] = pb + warBorrowing(st, p, c); // the balance aimed for once the war is over
+    // balance before interest; where nobody publishes it, add back interest at the real rate plus inflation
+    const pb = bc.fields.govPrimary ? bc.fields.govPrimary.v / 100 : v('govBalance') / 100 + (p.realRate + clamp(v('inflation') / 100, 0, 0.1)) * f.debtRatio0[c];
+    // the balance aimed for: mostly the norm of all countries, a little its own habit, once a war is over
+    f.pb0[c] = p.budget.norm + p.budget.habit * (pb + warBorrowing(st, p, c) - p.budget.norm - p.bohn * f.debtRatio0[c]);
     f.civShare[c] = f.civUsed[c] = f.civRef[c] = Math.max(0, f.revShare[c] - pb - f.milexShare[c]);
     f.milCap[c] = (f.milexShare[c] * Y) / p.milDepreciation; // steady state of the perpetual inventory
     f.afRate[c] = v('armedForces', 0) / f.p1[c];
@@ -156,7 +161,7 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   for (let c = 0; c < n; c++) f.cycle[c] = p.cycleRho * f.cycle[c] + f.cycleSd[c] * (wg * world + wi * shock(rng.normal(), p.shockTail));
   // 3. output gaps: own cycle + foreign demand + oil terms of trade + fiscal impulse
   const gapNew = Float64Array.from({ length: n }, (_, c) => f.cycle[c] + spill[c] + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c));
-  const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears), learn = 1 - Math.exp(-DT / p.trade.trendYears);
+  const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears), settle = 1 - Math.exp(-DT / p.fiscal.growthYears), learn = 1 - Math.exp(-DT / p.trade.trendYears);
   for (let c = 0; c < n; c++) {
     f.A[c] *= Math.exp(growthA[c] * DT);
     f.gap[c] = gapNew[c];
@@ -179,19 +184,29 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     f.piE[c] += DT * (cred * p.inflation.anchorSpeed * (p.inflation.target - f.piE[c]) + (1 - cred) * p.inflation.adaptSpeed * (piQ - f.piE[c]));
     // budget identity: Δdebt = (civil + military spending − revenue) + interest; unexpected inflation erodes real debt
     const d = f.debt[c] / Y;
+    f.revRef[c] += (f.revShare[c] - f.revRef[c]) * settle; f.civRef[c] += (f.civShare[c] - f.civRef[c]) * settle;
     f.revUsed[c] += (f.revShare[c] - f.revUsed[c]) * adapt; f.civUsed[c] += (f.civShare[c] - f.civUsed[c]) * adapt; f.milUsed[c] += (f.milexShare[c] - f.milUsed[c]) * adapt;
-    const pb = f.pb0[c] + p.bohn * (d - f.debtRatio0[c]) - warBorrowing(st, p, c); // the balance the government aims for
-    f.civShare[c] += (Math.max(p.fiscal.floor * f.civRef[c], f.revShare[c] - f.milexShare[c] - pb) - f.civShare[c]) * adjust;
-    const interest = interestRate(p, d, f.debtRatio0[c]) * f.debt[c];
+    const interest = interestRate(p, d, f.debtRatio0[c]) * f.debt[c], D = p.default, shut = f.shutOut[c] > 0;
+    // how far the balance is from the one the government aims for, once its tax plans are carried out. After a default
+    // nobody lends to it for years: it has to live within its means, and soon
+    const goal = f.pb0[c] + p.bohn * d - warBorrowing(st, p, c), speed = shut ? 1 - Math.exp(-DT / D.adjustYears) : adjust;
+    const short = (shut ? Math.max(goal, interest / Y) : goal) - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c]);
+    f.shutOut[c] = Math.max(0, f.shutOut[c] - DT);
+    f.rev0[c] = Math.max(0.02, f.rev0[c] + p.budget.byTaxes * speed * short);
+    f.civShare[c] = Math.max(p.fiscal.floor * f.civRef[c], f.civShare[c] - (1 - p.budget.byTaxes) * speed * short);
     // shortcut: gross debt floors at 0; surpluses beyond that are not tracked as sovereign assets.
-    f.debt[c] = Math.max(0, f.debt[c] * Math.exp((-surprise / 100) * DT) + ((f.civShare[c] + f.milexShare[c] - f.revShare[c]) * Y + interest) * DT);
-    // Sovereign default: when interest absorbs too much revenue, debt is restructured with a haircut and output falls.
+    // In a slump output falls but what was promised is still paid, so the same spending is a larger share of it.
+    const primary = f.civShare[c] * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + (shut ? 0 : p.budget.offBudget);
+    f.debt[c] = Math.max(0, f.debt[c] * Math.exp((-surprise / 100) * DT) + (primary * Y + interest) * DT);
+    // Sovereign default: when interest absorbs more revenue than the state can spare, debt is restructured with a haircut
+    // and output falls.
     const burden = interest / (f.revShare[c] * Y);
-    if (burden > p.defaultBurden) {
+    if (!shut && burden > D.burden + D.effective * f.absorb[c]) {
       onDefault?.(c, { debtRatio: f.debt[c] / Y, burden });
-      f.debt[c] *= 1 - p.defaultHaircut;
+      f.debt[c] *= 1 - D.haircut;
+      f.shutOut[c] = D.shutOut;
       f.debtRatio0[c] = f.debt[c] / Y; // new reference: premium and fiscal reaction re-anchor after restructuring
-      f.cycle[c] -= p.defaultOutputLoss;
+      f.cycle[c] -= D.outputLoss;
     }
     f.milCap[c] += (f.milexShare[c] * Y - p.milDepreciation * f.milCap[c]) * DT;
   }

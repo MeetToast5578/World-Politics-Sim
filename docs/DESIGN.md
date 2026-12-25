@@ -176,11 +176,11 @@ unemployment u = clamp(u* − 0.4·100·gap, 0.5, 60)      Okun
 π_q  = π_e + 0.25·100·gap + 0.06·400·Δln P_oil          Phillips curve + energy pass-through (annual %)
 π_e' = π_e + Δt[θ(3 − π_e) + (1−θ)(π_q − π_e)]           credibility θ anchors expectations to a 3% target
 Debt' = Debt·e^(−(π_q − π_e)Δt/100) + [(G_civil + G_military − T) + r·Debt]·Δt      surprise inflation erodes real debt
-r = 1.5% + 3%·max(0, d − max(0.6, d_ref)),  default if r·Debt/T > 0.30
-G_civil → T − G_military − pb over 3 years,  pb = pb₀ + 0.04(d − d_ref) − ½·(war spending above peacetime)
+r = 0.8% + 2%·max(0, d − max(0.6, d_ref)),  default if r·Debt/T > 0.02 + 0.30 θ, then 4 years without new loans
+budgets: see "Yearly budgets" below; + 1.35% of GDP of debt a year outside the budget; in a slump G_civil weighs more
 gap  += m·Δ(G_civil + G_military) − 0.25·ΔT             Δ = share of GDP above what the country is used to (2-year memory);
         m = effectiveness × (1 − imports/GDP); × 0.6-1.6 from boom to slump
-g_A  += 0.057·(G_civil − G_civil,₀) − 0.057·(T − T₀)       lasting effects on growth
+g_A  += 0.057·(G_civil − G_civil,ref) − 0.057·(T − T_ref)   ref follows over 15 years: growth settles at a new level
 yearly: agriculture / industry shares relax to income curves; trade openness recomputed
 ```
 
@@ -203,10 +203,37 @@ share of GDP (no reserves or depletion); frontier growth is exogenous.
 **The levers.** `rev0` (the tax take the government aims for), `milex0` (the peacetime army budget) and `pb0` (the balance
 it aims for) are what a government decides; civil spending follows, because every dollar has to come from somewhere.
 Measured with the same seeds and one decision changed (medians of 7 worlds): taxes +10 points of GDP in the USA cut
-output 3% in the first quarter and debt by 30 points of GDP in five years, and are then spent; an army three times as
-large costs the USA 19 points of extra debt and 5 points of civil spending after five years and 4% of output after ten.
+output 3% in the first quarter and debt by 33 points of GDP in five years, and are then spent or partly given back; an army
+three times as large costs the USA 21 points of extra debt and 3.5 points of civil spending after five years and 3% of
+output after ten.
 Each size and its source is in `params.fiscal`. Not yet split into health, schools and roads, and lower civil spending
 does not yet shorten lives or schooling directly.
+
+**Yearly budgets** (`systems/budget.ts`). Until December 2026 every country kept the balance of its first year for ever: from
+2000, US debt fell to 13% of GDP by 2025. Budgets now follow what 151 countries did since 1990 (IMF, *Public Finances in
+Modern History*):
+
+* The balance before interest drifts to a common norm, −1.3% of GDP + 2% of debt, and closes 28% of the difference a year
+  (measured 27%); 15% of a country's own difference stays. A third of a correction comes from taxes, two thirds from spending.
+* Every year brings surprises, larger where growth is unsteady and oil and gas pay the bills.
+* Debt also grows outside the budget (bailouts, weaker currencies, public companies), by 1.35% of GDP a year.
+* A government that defaults gets no new loans for four years and has to balance its books. Effective governments carry
+  far more debt before they default.
+* The army budget follows the chance of armed clashes, which the crisis model of section 3.5 gives for every country: 3%
+  more for every point of risk (Nordhaus, Oneal & Russett 2012). Across countries that risk explains army budgets with a
+  weight of 4.3, 4.7 and 3.1 at the three starts. The rest is habit, which fades by 2% a year.
+
+| | Model | Real |
+|---|---|---|
+| balance now against 1 / 5 / 10 years ago (slope), 2000-25 | 0.77 / 0.28 / 0.05 | 0.72 / 0.37 / 0.19 |
+| change of debt over 10 years, lowest 10% / highest 10% (points of GDP) | −32 / +37 | −32 / +41 |
+| typical error of debt 2000-25 (24 worlds; before: 33) | 23 | 0; if nothing changed: 25 |
+| army budgets now against 1 / 5 / 10 / 20 years ago (slope, log) | 0.98 / 0.88 / 0.78 / 0.64 | 0.97 / 0.89 / 0.83 / 0.68 |
+| typical error of army budgets 2000-25 (log, 16 worlds) | 0.36 | 0; if nothing changed: 0.40 |
+| debt in 2031: USA, Japan, China, Germany, UK, France, India, Italy (% of GDP) | 149, 194, 114, 70, 108, 125, 82, 134 | IMF forecast: 145, 189, 122, 76, 100, 124, 75, 136 |
+
+Not in it: elections and coalitions do not yet change the balance a government aims for, and armies react to risk only
+through this model's crises, so Poland's doubling after 2022 does not happen.
 
 ### 3.3 Religion [implemented, Phase 3]
 
@@ -656,6 +683,7 @@ every 1 Jan                  demography.yearly (cohort step → migration → tr
                              → religion.yearly (secularisation, indices) → diplomacy.yearly (UN position →
                                trust → which pairs get a crisis, sanctions, alliances → trade multipliers, sanction costs)
                              → leaders.yearly (deaths, handovers) → ethnic.yearly (inclusion, exclusion) → conflict.yearly (civil-war onsets)
+                             → budgets.yearly (surprises, the army budget)
                              → chronicle.yearly → history.record
 ```
 

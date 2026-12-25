@@ -78,6 +78,17 @@ export function warChance(st: WorldState, p: Params, net: ConflictNet, pn: PairN
   return out;
 }
 
+/** Chance of armed clashes with another country within a year, for every country: what generals plan for. */
+export function conflictRisk(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: ConflictNet, pn: PairNet): Float64Array {
+  const v = lookAround(st, p, net), h = crisisHazards(st, b, p, trade, pn), calm = new Float64Array(st.n).fill(1), [words, armies] = p.crises.start;
+  h.forEach((x, q) => {
+    if (x < 1e-5) return;
+    const [w1, w2, w3] = warChance(st, p, net, pn, { a: pn.i[q], b: pn.j[q], back: [-1, -1] }, v, true); // war is one step after clashes
+    if (w3 > 0) for (const c of [pn.i[q], pn.j[q]]) calm[c] *= 1 - x * ((words * w1 + armies * w2) / w3 + 1 - words - armies);
+  });
+  return calm.map((x) => 1 - x);
+}
+
 export function initCrises(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: ConflictNet, pn: PairNet): void {
   const v = lookAround(st, p, net), h = crisisHazards(st, b, p, trade, pn), risky = h.flatMap((x, q) => (x > 1e-5 ? [q] : []));
   // countries now at war count as if they were not: their war will end while the constant stays

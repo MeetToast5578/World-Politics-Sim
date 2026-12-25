@@ -30,14 +30,15 @@ import { buildPairs, initDiplomacy, diplomacyYearly, applyTradeEffects, baseline
 import { PAIR_FIELDS, type PairField } from './state';
 import { chronicleQuarterly, chronicleYearly } from './systems/chronicle';
 import { initRefugees, refugeesYearly } from './systems/refugees';
-import { initCrises, crisesMonthly } from './systems/crises';
+import { conflictRisk, crisesMonthly, initCrises } from './systems/crises';
+import { budgetsYearly, initBudgets } from './systems/budget';
 import { buildConflictNet, initConflict, conflictMonthly, conflictYearly, transferTerritory, type ConflictNet, type SecessionRequest } from './systems/conflict';
 import { extendBaseline, extendTrade, extendPairs, growState, type NewState } from './systems/secession';
 import { initOrganisations, organisationsYearly } from './systems/organisations';
 import { initParties, seizePower } from './systems/parties';
 import { aggregate } from './systems/demography';
 
-export const RNG_STREAMS = ['economy', 'commodity', 'politics', 'diplomacy', 'conflict', 'organisations', 'parties', 'ethnic', 'leaders', 'finance'] as const;
+export const RNG_STREAMS = ['economy', 'commodity', 'politics', 'diplomacy', 'conflict', 'organisations', 'parties', 'ethnic', 'leaders', 'finance', 'budget'] as const;
 
 export interface SimConfig { seed: number; startDate?: string; params?: Partial<Params> }
 
@@ -84,6 +85,7 @@ export class Simulation {
     initEthnic(this.st, baseline, this.params);
     initConflict(this.st, baseline, this.params, this.cnet);
     initCrises(this.st, baseline, this.params, this.trade, this.cnet, this.pairs);
+    initBudgets(this.st, this.params, conflictRisk(this.st, baseline, this.params, this.trade, this.cnet, this.pairs));
     initRefugees(this.st, baseline);
     chronicleYearly(this.st); // establishes milestone levels at t0 without emitting
     this.recordHistory();
@@ -137,6 +139,7 @@ export class Simulation {
       refugeesYearly(st, p);
       conflictYearly(st, p, this.rngs.conflict, this.cnet);
       applyTradeEffects(st, p, this.trade, this.pairs);
+      budgetsYearly(st, this.baseline, p, this.rngs.budget, conflictRisk(st, this.baseline, p, this.trade, this.cnet, this.pairs));
       chronicleYearly(st);
       this.recordHistory();
     }
