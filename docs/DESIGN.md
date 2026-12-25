@@ -662,6 +662,43 @@ ends with hazard 1/3.2 a year. Unemployment, approval and unrest follow through 
 Validation (`npm run crises -- 8 25`): onset rate 1.72% (1.92%), largest yearly wave 17 (22), growth drop 2.63 points (2.43), mean
 length 2.9 years (3.2; runs end mid-crisis).
 
+### 3.14 Orders: one list of actions [implemented; no buttons in the app yet]
+
+`src/engine/actions.ts` lists everything a government can be told to do. Each action says in words why it cannot be done
+now, or does it. `Simulation.order({ k, c, … })` checks and carries out an order for any country.
+
+| Action | What it does | When it is refused, for example |
+|---|---|---|
+| `play` | decide for this country from now on | |
+| `budget.taxes`, `.spending`, `.army` | set a lever as a share of GDP. It stays there until `budget.release` | outside 2–60% (army: 0.1–40%), or spending below the floor |
+| `budget.default` | stop paying the debt: 37% written off, 3% of output lost, four years without loans | hardly any debt, or still shut out |
+| `sanctions` | targeted, comprehensive or none | |
+| `pact` | offer a defence pact | the other does not trust you, fears nobody, or one of you is at war |
+| `treaty.join`, `treaty.leave` | join or leave an existing defence treaty | its rules, or one member against it |
+| `org.join`, `org.leave` | apply to an organisation, or leave it. Members decide on applications in later years | it takes no new members |
+| `threaten` | start a crisis | too far away |
+| `crisis` | this month's choice in your own crisis: escalate, talk, give in, hold firm | armies cannot meet, or one side already fights a war |
+| `crisis.back` | stand behind one side of another crisis | you are allied to the other side |
+| `war.join`, `war.quit` | enter a war between states, go home, or accept defeat | you fight one already |
+| `war.peace` | offer to stop where the armies stand | the attacker still expects to win, or the defender lost land |
+| `group` | give an ethnic group a share of power, or take it away | |
+
+- **Same deeds for everybody.** The computer's governments call the same functions (`setSanctions`, `joinTreaty`,
+  `standBehind`, `setAccess` …), but decide with the measured chances of the sections above. Moving to this list changed
+  nothing for them: 40 years in three worlds are the same to the last digit.
+- **Nobody decides for a player.** The player's country does not impose or lift sanctions, sign or leave treaties, join
+  or leave organisations, change who shares power, start or back crises, or join its allies' wars by itself. Without an
+  order it holds firm in a crisis. Its ministers do go on with every part of the budget it has not fixed. Lenders still cut
+  it off when interest gets too heavy, and an attacked country is still at war.
+- **Fixed levers move the others.** With taxes fixed, all of a correction falls on civil spending. After a default no order can
+  spend money that nobody lends.
+- **Orders never touch shared random numbers**, so the luck of the rest of the world stays the same with and without them.
+
+Two rules are assumptions: an attacker does not talk in the first three months, and a defender does not sign away
+occupied land unless it has lost. The fear needed to accept a pact is measured: in 90% of today's two-country pacts, the
+more threatened partner feels a threat of at least 0.08. Not there yet: talks with rebels, interest rates, spending by
+area, and a price for breaking a promise. Military aid still follows trust, for a player's country too.
+
 ### 3.8 Optional narrative layer
 
 An LLM may later turn recorded events into prose. It receives only event records and state values and cannot write
@@ -698,7 +735,7 @@ specified bit-exactly across engines, so bit-identical replay is guaranteed for 
 and Chrome); a Rust/WASM core would make it cross-platform.
 
 **Rewind and branching**: rewind = rebuild from the baseline with the same seed and replay to the target day,
-re-applying recorded branch points. A branch reseeds every stream at the current day. Replaying 300 years costs
+re-applying recorded branch points and orders (`st.orders`) in the order they were given. A branch reseeds every stream at the current day. Replaying 300 years costs
 ~1.5 s since Phase 2 (life tables are re-solved yearly); yearly snapshots as a replay cache are the next step if
 politics/conflict raise the cost further (the replay path stays authoritative).
 

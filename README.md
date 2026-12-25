@@ -115,7 +115,7 @@ docs/                    design document and data sources
 
 * Every baseline value carries its source and year; imputed values are flagged and shown as such in the UI.
 * All model parameters live in `src/engine/params.ts`, each with its source or marked as an assumption.
-* Same baseline + parameters + seed ⇒ bit-identical history (tested), including after save/load, rewind and branching.
+* Same baseline + parameters + seed ⇒ bit-identical history (tested), including after save/load, rewind, branching and orders to governments.
 * Events are generated from state and store the values that caused them; the news text is rendered from those values.
 
 Data: Natural Earth countries, provinces and populated places (public domain), Wikidata province populations (CC0), World Bank (CC BY 4.0), IMF DataMapper (attribution), Wikidata (CC0),

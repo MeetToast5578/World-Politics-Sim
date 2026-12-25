@@ -19,6 +19,8 @@ export const FIELDS = [
   // firms are used to; *Ref: the level the economy's growth has settled to
   'debt', 'revShare', 'civShare', 'pb0', 'debtRatio0', 'revUsed', 'civUsed', 'milUsed', 'revRef', 'civRef',
   'shutOut', // years until lenders return after a default
+  // held: levers fixed by an order (bits, see HELD in systems/budget.ts); civGoal: the civil spending ordered
+  'held', 'civGoal',
   // military
   // risk: chance of armed clashes within a year as the government sees it
   'milexShare', 'milCap', 'afRate', 'milex0', 'risk',
@@ -58,7 +60,8 @@ export type Field = (typeof FIELDS)[number];
 // coupBase and off*: hazard offsets solved at t0 so world event rates match observed base rates
 // offCivil: civil-conflict onset; offWar: how readily governments escalate a crisis (same method); warSeq, crisisSeq: next ids
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
-export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'milNorm', 'warSeq', 'crisisSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
+export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'milNorm', 'warSeq', 'crisisSeq', 'player', // player: the country somebody else decides for, −1 if none
+   'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
 
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j;
  *  claim: weight of a quarrel no settlement has ended (0 none, 1 a claim to the whole country). */
@@ -99,6 +102,7 @@ export interface Crisis {
   months: number;           // months since it broke out
   over: number;             // the third country it is about, −1 if none
   back: [number, number];   // the great power standing behind a and behind b, −1 if none
+  say: [number, number];    // what a and b were ordered to do this month (index in CHOICES), −1 if nobody gave an order
   seed: number;             // of its own random numbers
 }
 
@@ -116,6 +120,11 @@ export type HistField = (typeof HIST_FIELDS)[number];
  *  aut: regional autonomy; down: day it last lost access to power; home: homeland provinces (GeoEPR). Groups are
  *  never added or removed, so an index names the same group for the whole run. */
 export interface EthnicGroup { name: string; c: number; size: number; status: number; aut: number; down: number; home: number[] }
+
+/** One thing a government does (actions.ts). o: the other country; v: how much; id: which treaty (index), war, organisation
+ *  or ethnic group. */
+export interface Action { k: string; c: number; o?: number; v?: number; id?: number }
+export interface Order extends Action { day: number; after: number } // after: how many branches came before it
 
 export interface SimEvent {
   d: number;          // day
@@ -153,6 +162,7 @@ export interface WorldState {
   provinceOwner: Int16Array;     // province -> country index; territorial change edits this
   rng: Record<string, Uint32Array>;
   branches: { day: number; seed: number }[]; // reseeds applied during the timeline (replay honours them)
+  orders: Order[];               // everything a player decided, in order (replay honours them too)
   events: SimEvent[];
   history: { years: number[]; data: Record<HistField, number[]> }; // data[f][yearIdx * n + c]
   milestones: Record<string, number>; // memo for chronicle threshold crossings (key -> last level)
@@ -165,12 +175,12 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const idx = new Map(cs.map((c, i) => [c.id, i]));
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
-    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, milNorm: 0, warSeq: 1, crisisSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
+    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, milNorm: 0, warSeq: 1, crisisSeq: 1, player: -1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], crises: [], refugees: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),
     provinceOwner: (() => { const ro = new Map(baseline.regions.map((r) => [r.id, r.owner == null ? -1 : idx.get(r.owner) ?? -1])); return Int16Array.from(baseline.provinces.map((p) => ro.get(p.region) ?? -1)); })(),
-    rng: {}, branches: [], events: [], history: { years: [], data: Object.fromEntries(HIST_FIELDS.map((k) => [k, []])) as any },
+    rng: {}, branches: [], orders: [], events: [], history: { years: [], data: Object.fromEntries(HIST_FIELDS.map((k) => [k, []])) as any },
     milestones: {},
   };
   return st;
@@ -192,7 +202,7 @@ export function cloneState(st: WorldState): WorldState {
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, st.pair[k].slice()])) as Record<PairField, Float64Array>,
     treaties: st.treaties.map((t) => ({ ...t, members: t.members.slice(), ...(t.pledged && { pledged: t.pledged.slice() }) })),
     wars: st.wars.map((w) => ({ ...w, a: w.a.slice(), b: w.b.slice(), held: w.held.slice() })),
-    crises: st.crises.map((k) => ({ ...k, back: [...k.back] })),
+    crises: st.crises.map((k) => ({ ...k, back: [...k.back], say: [...k.say] })),
     refugees: st.refugees.map((r) => ({ ...r })),
     newStates: st.newStates.map((s) => ({ ...s, provinces: s.provinces.slice(), neighbors: s.neighbors.slice() })),
     groups: st.groups.map((g) => ({ ...g, home: g.home.slice() })),
@@ -200,7 +210,7 @@ export function cloneState(st: WorldState): WorldState {
     regionOwner: st.regionOwner.slice(),
     provinceOwner: st.provinceOwner.slice(),
     rng: Object.fromEntries(Object.entries(st.rng).map(([k, v]) => [k, v.slice()])),
-    branches: st.branches.map((b) => ({ ...b })),
+    branches: st.branches.map((b) => ({ ...b })), orders: st.orders.map((o) => ({ ...o })),
     events: st.events.map((e) => ({ ...e, x: e.x && { ...e.x } })),
     history: { years: st.history.years.slice(), data: Object.fromEntries(HIST_FIELDS.map((k) => [k, st.history.data[k].slice()])) as any },
     milestones: { ...st.milestones },
@@ -212,7 +222,7 @@ export function hashState(st: WorldState): string {
   let h = 0x811c9dc5;
   const mix = (bytes: Uint8Array) => { for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193); };
   const enc = new TextEncoder();
-  mix(enc.encode(`${st.seed}|${st.day}|${st.n}|${JSON.stringify(st.branches)}|${JSON.stringify(st.g)}`));
+  mix(enc.encode(`${st.seed}|${st.day}|${st.n}|${JSON.stringify(st.branches)}|${JSON.stringify(st.orders)}|${JSON.stringify(st.g)}`));
   for (const k of FIELDS) mix(new Uint8Array(st.f[k].buffer, st.f[k].byteOffset, st.f[k].byteLength));
   mix(new Uint8Array(st.cohorts.buffer));
   mix(new Uint8Array(st.religion.buffer));

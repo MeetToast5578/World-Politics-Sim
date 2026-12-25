@@ -290,8 +290,9 @@ export const DEFAULT_PARAMS = {
      *  needed; region: weight of mean proximity to the members (alliances are mostly regional). accession: yearly chance
      *  that a country which may join a multilateral treaty and is trusted by its members does so (10 of the 19 such
      *  European states of 2000, Russia and Belarus aside, were in NATO by 2018: 4.1% a year; 21 of 55 African Union
-     *  states ratified its 2005 defence pact by 2018: 3.6%). */
-    alliances: { max: 0.3, accession: 0.04, trust: 3, threat: 3, accept: 0.3, region: 3, leaveTrust: 0.1 },
+     *  states ratified its 2005 defence pact by 2018: 3.6%). fear: threat a country must feel to accept a pact that a
+     *  player offers (in 90% of the 35 two-country pacts of 2026, the more threatened partner feels at least this). */
+    alliances: { max: 0.3, accession: 0.04, trust: 3, threat: 3, accept: 0.3, region: 3, leaveTrust: 0.1, fear: 0.08 },
   },
 
   // --- military ---
@@ -362,6 +363,8 @@ export const DEFAULT_PARAMS = {
     interstate: { steady: 1.6, projection: 15, motive: 0.3 },
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
      *  and tails by the ensemble test. */
+    /** An attacker does not talk before this many years. Assumption. */
+    talks: 0.25,
     duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },
     /** Battle deaths per year: lognormal; persistent part drawn per war plus a monthly AR(1) deviation (stationary sd
      *  ≈ 0.9). UCDP BRD 1990-2023, summed per country-year for internal conflicts: median 325, 90th percentile 3,034

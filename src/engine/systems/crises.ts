@@ -16,11 +16,13 @@ import type { Params } from '../params';
 import { Rng } from '../rng';
 import type { Crisis, SimEvent, WorldState } from '../state';
 import type { TradeNet } from './trade';
-import { crisisHazards, pairOf, type PairNet } from './diplomacy';
+import { crisisHazards, pairOf, standoff, type PairNet } from './diplomacy';
 import { effMil, interstateFlags, projectors, reach, solveOffset, startWar, umbrella, type ConflictNet } from './conflict';
 
 const logistic = (x: number) => 1 / (1 + Math.exp(-x));
-type Choice = 'escalate' | 'talk' | 'yield' | 'hold';
+/** What a government can do about a crisis each month, for those who decide themselves and those who are told. */
+export const CHOICES = ['escalate', 'talk', 'yield', 'hold'] as const;
+type Choice = (typeof CHOICES)[number];
 type Chances = Record<Exclude<Choice, 'hold'>, number>;
 
 function emit(st: WorldState, e: Omit<SimEvent, 'd'>) { st.events.push({ d: st.day, ...e }); }
@@ -98,15 +100,47 @@ export function initCrises(st: WorldState, b: Baseline, p: Params, trade: TradeN
   }, p.conflict.interstate.steady * b.meta.conflict.interstate.onsetsPerYear);
 }
 
+function relations(st: WorldState, q: number, grievance: number, trust: number) {
+  st.pair.grievance[q] = Math.max(0, st.pair.grievance[q] + grievance); st.pair.trust[q] = Math.min(1, Math.max(-1, st.pair.trust[q] + trust));
+}
+
+/** The crisis becomes public, at the level k.level: k.a makes the threats. */
+function breakOut(st: WorldState, p: Params, pn: PairNet, k: Crisis): void {
+  const q = pairOf(pn, st.n, k.a, k.b), { grievanceAdd, trustLoss } = p.diplomacy.crisis;
+  emit(st, { k: 'diplomatic_crisis', c: k.a, o: k.b, v: k.level, x: { id: k.id, trust: st.pair.trust[q], grievance: st.pair.grievance[q], unrest: Math.max(st.f.unrest[k.a], st.f.unrest[k.b]), claim: st.pair.claim[q], over: k.over } });
+  relations(st, q, grievanceAdd, -trustLoss);
+  standBehind(st, p, pn, k, 0); standBehind(st, p, pn, k, 1);
+}
+
+/** The great power behind one side (0: k.a, 1: k.b), if any, says so to the other side. */
+export function standBehind(st: WorldState, p: Params, pn: PairNet, k: Crisis, side: 0 | 1): void {
+  const d = k.back[side], [x, enemy] = side ? [k.b, k.a] : [k.a, k.b], q = d < 0 ? -1 : pairOf(pn, st.n, d, enemy), { grievanceAdd, trustLoss } = p.diplomacy.crisis;
+  if (q < 0) return;
+  emit(st, { k: 'diplomatic_crisis', c: d, o: enemy, x: { id: k.id, trust: st.pair.trust[q], grievance: st.pair.grievance[q], claim: 0, over: x, stepIn: 1 } });
+  relations(st, q, grievanceAdd, -trustLoss);
+}
+
+/** c threatens o, today. A great power that promised to defend one of them may stand behind it, as in any other crisis. */
+export function threaten(st: WorldState, p: Params, pn: PairNet, c: number, o: number): void {
+  const id = st.g.crisisSeq++, seed = (Math.imul(st.rng.diplomacy[0] ^ st.day, 0x9e3779b1) + id) >>> 0, // reads the stream, never moves it
+    { back, over } = standoff(st, p, pn, c, o);
+  const k: Crisis = { id, a: c, b: o, start: st.day, level: 1, months: 0, over, back: new Rng(seed).next() < p.diplomacy.crisis.stepIn ? back : [-1, -1], say: [-1, -1], seed };
+  st.crises.push(k);
+  breakOut(st, p, pn, k);
+}
+
+/** Can c take its crisis with o one step further: are its armies in reach, and free? */
+export function canEscalate(st: WorldState, p: Params, net: ConflictNet, k: Crisis, c: number): boolean {
+  const v = lookAround(st, p, net), o = c === k.a ? k.b : k.a;
+  return k.level === 1 || (canReach(st, net, v, c, o) && (k.level < 3 || !(v.fighting[c] || v.fighting[o])));
+}
+
 /** One month of every crisis under way. Returns true if relations between countries changed. */
 export function crisesMonthly(st: WorldState, p: Params, net: ConflictNet, pn: PairNet): boolean {
   if (!st.crises.length) return false;
   const P = p.crises, n = st.n, f = st.f, before = st.events.length, over = new Set<Crisis>();
   let v = lookAround(st, p, net);
   const at = (x: number, y: number) => pairOf(pn, n, x, y);
-  const relations = (q: number, grievance: number, trust: number) => {
-    st.pair.grievance[q] = Math.max(0, st.pair.grievance[q] + grievance); st.pair.trust[q] = Math.min(1, Math.max(-1, st.pair.trust[q] + trust));
-  };
   const cheer = (c: number, by: number) => { f.approval[c] = Math.min(0.98, Math.max(0.02, f.approval[c] + by)); };
   for (const k of st.crises) {
     if (k.start > st.day) continue;
@@ -114,18 +148,19 @@ export function crisesMonthly(st: WorldState, p: Params, net: ConflictNet, pn: P
     const rng = new Rng((k.seed + Math.imul(++k.months, 0x9e3779b1)) >>> 0), q = at(k.a, k.b);
     if (k.level === 0) {
       if (rng.next() >= pressing(st, p, pn, q, k.a, k.b)) { [k.a, k.b] = [k.b, k.a]; k.back.reverse(); }
+      if (k.a === st.g.player) { over.add(k); continue; } // nobody threatens in a player's name
       k.level = firstLevel(st, p, net, v, k.a, k.b, rng.next());
-      emit(st, { k: 'diplomatic_crisis', c: k.a, o: k.b, v: k.level, x: { id: k.id, trust: st.pair.trust[q], grievance: st.pair.grievance[q], unrest: Math.max(f.unrest[k.a], f.unrest[k.b]), claim: st.pair.claim[q], over: k.over } });
-      relations(q, p.diplomacy.crisis.grievanceAdd, -p.diplomacy.crisis.trustLoss);
-      for (const [d, x, enemy] of [[k.back[0], k.a, k.b], [k.back[1], k.b, k.a]]) {
-        const qd = d < 0 ? -1 : at(d, enemy);
-        if (qd < 0) continue;
-        emit(st, { k: 'diplomatic_crisis', c: d, o: enemy, x: { id: k.id, trust: st.pair.trust[qd], grievance: st.pair.grievance[qd], claim: 0, over: x, stepIn: 1 } });
-        relations(qd, p.diplomacy.crisis.grievanceAdd, -p.diplomacy.crisis.trustLoss);
-      }
+      breakOut(st, p, pn, k);
       continue;
     }
-    const w = weigh(st, p, net, pn, v, k), A = choose(rng.next(), w.A), B = choose(rng.next(), w.B), uFade = rng.next(), uFirst = rng.next();
+    const w = weigh(st, p, net, pn, v, k), uA = rng.next(), uB = rng.next(), uFade = rng.next(), uFirst = rng.next();
+    /** A player who says nothing stands firm; what can no longer be done is not done. */
+    const decide = (side: 0 | 1, c: number, u: number, chances: Chances): Choice => {
+      const told = k.say[side] >= 0 ? CHOICES[k.say[side]] : c === st.g.player ? 'hold' : null;
+      return told === null ? choose(u, chances) : told === 'escalate' && !chances.escalate ? 'hold' : told;
+    };
+    const A = decide(0, k.a, uA, w.A), B = decide(1, k.b, uB, w.B);
+    k.say = [-1, -1];
     const why = { id: k.id, win: w.win, claim: w.claim, nuclear: w.nuclear, unrest: w.unrest, unrestIn: w.restless, grievance: st.pair.grievance[q], months: k.months, level: k.level, over: k.over };
     /** c, o: the winner and the loser, or both sides of a settlement (v: 1 given in, 2 settled, 3 faded) */
     const end = (how: number, c: number, o: number) => { over.add(k); emit(st, { k: 'crisis_over', c, o, v: how, x: { ...why, win: c === k.a ? w.win : 1 - w.win } }); };
@@ -140,7 +175,7 @@ export function crisesMonthly(st: WorldState, p: Params, net: ConflictNet, pn: P
       cheer(winner, P.prestige); cheer(loser, -P.prestige);
       end(1, winner, loser);
     } else if (A !== 'hold' && B !== 'hold') {
-      relations(q, -p.diplomacy.crisis.grievanceAdd / 2, p.diplomacy.crisis.trustLoss);
+      relations(st, q, -p.diplomacy.crisis.grievanceAdd / 2, p.diplomacy.crisis.trustLoss);
       end(2, k.a, k.b);
     } else if (uFade < P.fade) end(3, k.a, k.b);
   }

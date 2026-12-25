@@ -11,6 +11,9 @@ import type { Params } from '../params';
 import type { Rng } from '../rng';
 import type { WorldState } from '../state';
 
+/** Levers somebody gave an order about: until they are handed back, the government leaves them where they are. */
+export const HELD = { taxes: 1, spending: 2, army: 4 } as const;
+
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 /** risk: chance of armed clashes within a year (crises.ts), per country. */
@@ -27,13 +30,14 @@ export function budgetsYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, 
     // what a surprise does to output is part of each country's measured ups and downs already, so it changes neither demand nor growth
     const e = uBalance * Math.min(S.most, Math.exp(S.base + S.rents * f.rents[c] + S.unsteady * b.countries[c].fields.growthSd!.v / 100));
     const tax = Math.max(P.byTaxes * e, 0.02 - f.rev0[c]), spend = Math.max(-(1 - P.byTaxes) * e, p.fiscal.floor * f.civRef[c] - f.civShare[c]);
-    f.rev0[c] += tax; f.revShare[c] += tax; f.revUsed[c] += tax; f.revRef[c] += tax;
+    if (!(f.held[c] & HELD.taxes)) f.rev0[c] += tax;
+    f.revShare[c] += tax; f.revUsed[c] += tax; f.revRef[c] += tax;
     f.civShare[c] += spend; f.civUsed[c] += spend; f.civRef[c] += spend;
 
     const usual = () => st.g.milNorm + P.perRisk * f.risk[c]; // ln army budget of the average country at this risk
     const habit = Math.log(f.milex0[c]) - usual();
     f.risk[c] += (risk[c] - f.risk[c]) * (1 - Math.exp(-1 / A.years));
-    if (f.milex0[c] <= 0) continue; // no army
+    if (f.milex0[c] <= 0 || f.held[c] & HELD.army) continue; // no army, or its budget is fixed by an order
     const sd = Math.exp(A.base + A.size * Math.log(f.gdp[c] / 1e11) + A.effective * f.wgiEffectiveness[c]);
     const budget = Math.min(A.most, Math.exp(usual() + (1 - A.fade) * habit + sd * uArmy));
     f.milexShare[c] += budget - f.milex0[c]; f.milex0[c] = budget;
