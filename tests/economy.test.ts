@@ -13,6 +13,16 @@ describe('banking crises', () => {
   });
 });
 
+describe('shocks', () => {
+  it('a lasting 30% loss of productivity in China costs the rest of the world 1-5% of output within a year', () => {
+    const [base, hit] = [0, 1].map(() => new Simulation(b, { seed: 2 })), c = base.st.ids.indexOf('CHN');
+    hit.st.f.A[c] *= 0.7;
+    const rest = (s: Simulation) => { years(s, 1); return s.st.f.gdp.reduce((a, g, i) => a + (i === c ? 0 : g), 0); };
+    const d = rest(hit) / rest(base) - 1;
+    expect(d).toBeLessThan(-0.01); expect(d).toBeGreaterThan(-0.05);
+  });
+});
+
 describe('policy levers', () => {
   // the same world with one decision changed: differences are caused by the decision alone
   const run = (tweak: (f: Simulation['st']['f'], c: number) => void, after: number) => {

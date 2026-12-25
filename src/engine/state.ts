@@ -10,7 +10,8 @@ export const FIELDS = [
   'silA1F', 'silA2F', 'silA1M', 'silA2M', 'migRate', 'births', 'deaths', 'netMig', 'phase3Years',
   'tfrResid', 'e0FResid', 'e0MResid', 'u5FResid', 'u5MResid', 'mabResid', 'urban',
   // economy (constant base-year USD, annualised flows)
-  'gdp', 'gdpPrevQ', 'gdpPrevY', 'K', 'A', 'tfpDrift', 'cycle', 'gap', 'cycleSd', 'sInv', 'sStruct', 'invResid', 'pppRatio', 'unemp', 'unempStar',
+  // trend: ln of the productivity its partners expect: grows as usual, takes years to follow a jump
+  'gdp', 'gdpPrevQ', 'gdpPrevY', 'trend', 'K', 'A', 'tfpDrift', 'cycle', 'gap', 'cycleSd', 'sInv', 'sStruct', 'invResid', 'pppRatio', 'unemp', 'unempStar',
   'lfRate', 'negQ', 'absorb', 'inflation', 'piE', 'oilExp', 'rents', 'agriShare', 'indShare', 'agriResid', 'indResid', 'tradeShare',
   // public finance
   // levers: rev0 (tax take the government aims for), pb0 (primary balance it aims for), milex0 (peacetime army budget);
@@ -50,11 +51,11 @@ export const FIELDS = [
 export type Field = (typeof FIELDS)[number];
 
 /** World-level variables (not per country). */
-// oilLn: log real oil price relative to baseline; oilDln: its last quarterly change;
+// oilLn: log real oil price relative to baseline; oilDln: its last quarterly change; demand: world output relative to trend (log)
 // coupBase and off*: hazard offsets solved at t0 so world event rates match observed base rates
 // offCivil, offWar: armed-conflict onset offsets (same method); warSeq: id of the next war
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
-export const GLOBALS = ['oilLn', 'oilDln', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
+export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
 
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j. */
 export const PAIR_FIELDS = ['trust', 'trust0', 'grievance', 'sancIJ', 'sancJI'] as const;
@@ -146,7 +147,7 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const idx = new Map(cs.map((c, i) => [c.id, i]));
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
-    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
+    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),

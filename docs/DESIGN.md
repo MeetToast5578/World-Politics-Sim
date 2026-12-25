@@ -164,9 +164,12 @@ K'  = K + (s·Y − δK)·Δt                               δ = 0.05, K₀ = 3�
 s   = s_struct + 1.0·gap                              s_struct relaxes yearly to the investment income curve
 ln A' = ln A + [g_F + λ·θ·max(0, ω(ln A_F − ln A) + (1−ω)(ln Ā_imports − ln A))]·Δt
         g_F = 1%, λ = 2%, θ = logistic(1.5·WGI effectiveness), ω = 0.5, Ā_imports = import-weighted partner TFP
-u_c' = ρ u_c + σ_c(√w ε_world + √(1−w) ε_c)            domestic cycle; ρ = 0.8, w = 0.25, σ_c from growth volatility
-gap  = u_c + 0.7·Σ_j (X_cj / Y_c) u_j + 0.5·oilExp_c·ln(P_oil)     one round of transmission, cannot explode
-ln P_oil' = 0.95 ln P_oil + 0.10 ε                     oilExp = hydrocarbon rents − 0.06 × energy-import share
+u_c' = ρ u_c + σ_c(√w ε_world + √(1−w) ε_c)            domestic cycle; ρ = 0.8, w = 0.25, σ_c = growth volatility
+        that foreign demand, oil, crises and politics do not already explain
+D_j  = ln A_j + gap_j − expected_j                      expected grows as usual and follows a jump over 5 years
+gap  = u_c + 1.5·Σ_j (X_cj / Y_c) D_j / (1 + X_c / Y_c) + 0.5·oilExp_c·ln(P_oil)     last quarter's D: round by round
+ln P_oil' = AR(1) with ρ = 0.95 and s.d. 0.10, + 2·(world D)    oilExp = hydrocarbon rents − 0.06 × energy-import share
+g_A  += 0.1·(foreign-demand part of the gap)               part of lost export markets is never made up
 unemployment u = clamp(u* − 0.4·100·gap, 0.5, 60)      Okun
 π_q  = π_e + 0.25·100·gap + 0.06·400·Δln P_oil          Phillips curve + energy pass-through (annual %)
 π_e' = π_e + Δt[θ(3 − π_e) + (1−θ)(π_q − π_e)]           credibility θ anchors expectations to a 3% target

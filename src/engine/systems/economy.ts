@@ -3,9 +3,10 @@
 //    procyclical term
 //  - TFP: frontier growth plus catch-up on a gap measured against a mix of the world frontier and the TFP of the
 //    country's import sources (technology diffuses through trade), scaled by absorptive capacity (institutions)
-//  - output gap = domestic cycle u (AR(1) with a common world shock) + export-share-weighted domestic cycles of trading
-//    partners (one round of transmission, so no feedback loop can explode) + terms-of-trade effect of the oil price
-//    level (hydrocarbon rents vs. energy-import costs)
+//  - output gap = domestic cycle u (AR(1) with a common world shock) + export-share-weighted output of trading partners
+//    relative to what was expected of them (last quarter's, so shocks travel round by round; only home-made exports
+//    count, a share of output below one, so they die out) + terms-of-trade effect of the oil price level (hydrocarbon rents vs.
+//    energy-import costs); the oil price follows world demand; part of a lasting loss of export markets is never made up
 //  - unemployment by Okun's law; labour = working-age pop × participation × (1 − u)
 //  - inflation: Phillips curve on the cycle + energy pass-through; expectations anchored to a target in proportion
 //    to institutional credibility, otherwise adaptive; surprise inflation erodes real public debt
@@ -61,7 +62,8 @@ export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
     f.K[c] = p.capitalOutput * Y;
     f.A[c] = Y / (f.K[c] ** p.alpha * labour(st, c) ** (1 - p.alpha));
     f.sStruct[c] = f.sInv[c] = clamp(v('investment') / 100, 0.05, 0.6);
-    f.cycleSd[c] = clamp(v('growthSd') / 100, 0.005, 0.08) / cycleScale(p.cycleRho);
+    const sd = clamp(v('growthSd') / 100, 0.005, 0.08), own = p.cycleOwn;
+    f.cycleSd[c] = Math.max(own.least * sd, Math.sqrt(Math.max(0, sd * sd - own.other ** 2))) / own.amplify / cycleScale(p.cycleRho);
     f.wgiVoice[c] = v('wgiVoice'); f.wgiStability[c] = v('wgiStability'); f.wgiEffectiveness[c] = v('wgiEffectiveness');
     f.wgiRuleOfLaw[c] = v('wgiRuleOfLaw'); f.wgiCorruption[c] = v('wgiCorruption');
     f.absorb[c] = 1 / (1 + Math.exp(-p.absorbSlope * f.wgiEffectiveness[c]));
@@ -107,13 +109,25 @@ export function interestRate(p: Params, debtRatio: number, refRatio: number): nu
 export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rng, trade: TradeNet,
   onDefault?: (c: number, x: Record<string, number>) => void): void {
   const { f, n } = st;
-  // world oil price: mean-reverting log deviation from baseline
+  // output relative to what was expected of each country (last quarter's), and of the world
+  // shortcut: capital and people lost in wars are not in it (only war's productivity loss is); add them if war economies matter more
+  const W = worldGdp(f.gdp), dev = Float64Array.from({ length: n }, (_, c) => clamp(Math.log(f.A[c]) + f.gap[c] - f.trend[c], -0.7, 0.7));
+  let demand = 0;
+  for (let c = 0; c < n; c++) demand += (f.gdp[c] / W) * dev[c];
+  // world oil price: a mean-reverting log deviation from baseline plus the pull of world demand
   const oilPrev = st.g.oilLn;
-  st.g.oilLn = p.oil.rho * oilPrev + p.oil.sd * oilRng.normal();
+  st.g.oilLn = p.oil.rho * (oilPrev - p.oil.demand * st.g.demand) + p.oil.demand * demand + p.oil.sd * oilRng.normal();
+  st.g.demand = demand;
   st.g.oilDln = st.g.oilLn - oilPrev;
 
   let lnAf = -Infinity;
   for (let c = 0; c < n; c++) if (labour(st, c) >= p.frontierMinLabor) lnAf = Math.max(lnAf, Math.log(f.A[c]));
+  // foreign demand: export-share-weighted output of partners relative to what was expected of them
+  const spill = Float64Array.from({ length: n }, (_, c) => {
+    let s = 0, x = 0;
+    for (let k = 0; k < trade.partners[c].length; k++) { const e = exportShare(trade, f.gdp, W, c, k); x += e; s += e * dev[trade.partners[c][k]]; }
+    return p.trade.spillover * s / (1 + x); // only the home-made part of exports counts
+  });
   // 1. TFP catch-up target: mix of world frontier and import-weighted TFP of trading partners (all read before any update)
   const growthA = new Float64Array(n);
   for (let c = 0; c < n; c++) {
@@ -123,7 +137,7 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     const partnerGap = impW > 0 ? impLnA / impW - lnA : 0;
     const gap = Math.max(0, p.trade.frontierWeight * (lnAf - lnA) + (1 - p.trade.frontierWeight) * partnerGap);
     growthA[c] = p.frontierGrowth + p.catchUp * f.absorb[c] * gap
-      - p.fiscal.taxDrag * (f.revShare[c] - f.revRef[c]) + p.fiscal.civilGain * (f.civShare[c] - f.civRef[c]);
+      - p.fiscal.taxDrag * (f.revShare[c] - f.revRef[c]) + p.fiscal.civilGain * (f.civShare[c] - f.civRef[c]) + p.trade.scarring * spill[c];
   }
   // persistent growth regimes: AR(1) deviation of TFP growth (one draw per country per quarter, in index order)
   const rhoG = Math.exp(-DT / p.growthRegime.years), sdG = p.growthRegime.sd * Math.sqrt(1 - rhoG * rhoG);
@@ -132,14 +146,9 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   //    Draws happen for every country in index order, so the random sequence never depends on state.
   const world = rng.normal(), wg = Math.sqrt(p.globalShockShare), wi = Math.sqrt(1 - p.globalShockShare);
   for (let c = 0; c < n; c++) f.cycle[c] = p.cycleRho * f.cycle[c] + f.cycleSd[c] * (wg * world + wi * rng.normal());
-  // 3. output gaps: own cycle + partners' domestic cycles weighted by export shares + oil terms of trade + fiscal impulse
-  const gapNew = new Float64Array(n), W = worldGdp(f.gdp);
-  for (let c = 0; c < n; c++) {
-    let spill = 0;
-    for (let k = 0; k < trade.partners[c].length; k++) spill += exportShare(trade, f.gdp, W, c, k) * f.cycle[trade.partners[c][k]];
-    gapNew[c] = f.cycle[c] + p.trade.spillover * spill + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c);
-  }
-  const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears);
+  // 3. output gaps: own cycle + foreign demand + oil terms of trade + fiscal impulse
+  const gapNew = Float64Array.from({ length: n }, (_, c) => f.cycle[c] + spill[c] + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c));
+  const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears), learn = 1 - Math.exp(-DT / p.trade.trendYears);
   for (let c = 0; c < n; c++) {
     f.A[c] *= Math.exp(growthA[c] * DT);
     f.gap[c] = gapNew[c];
@@ -149,6 +158,8 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     const Y = f.A[c] * f.K[c] ** p.alpha * (humanCapital(st, p, c) * labour(st, c)) ** (1 - p.alpha) * Math.exp(f.gap[c]);
     f.gdpPrevQ[c] = Yprev;
     f.gdp[c] = Y;
+    f.trend[c] += (growthA[c] - p.trade.usualLoss) * DT; // normal growth is expected at once, jumps only with time
+    f.trend[c] += (Math.log(f.A[c]) + f.gap[c] - f.trend[c]) * learn;
     f.negQ[c] = Y < Yprev ? f.negQ[c] + 1 : 0;
     f.sInv[c] = clamp(f.sStruct[c] + p.investCyclical * f.gap[c], 0.05, 0.6);
     f.K[c] += (f.sInv[c] * Y - p.delta * f.K[c]) * DT;

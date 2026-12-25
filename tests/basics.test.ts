@@ -5,6 +5,7 @@ import { daysFromCivil, civilFromDays, addMonths, formatDate, parseDate } from '
 import { FIELDS, totalPop, cloneState } from '../src/engine/state';
 import { demographyYearly, solveSiler, lifeExpectancy, under5 } from '../src/engine/systems/demography';
 import { economyQuarterly, interestRate } from '../src/engine/systems/economy';
+import { loadBaseline } from '../src/headless/load';
 import { b, years, worldPop } from './helpers';
 
 describe('rng', () => {
@@ -104,6 +105,12 @@ describe('invariants', () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(150);
+  });
+  it.each(['2000', '2010'] as const)('the %s start stays sane for 25 years, trading hubs included', (year) => {
+    const sim = new Simulation(loadBaseline(year), { seed: 1 });
+    years(sim, 25);
+    for (let c = 0; c < sim.st.n; c++) expect(Math.abs(sim.st.f.gap[c]), sim.st.ids[c]).toBeLessThan(1);
+    for (const k of ['gdp', 'debt', 'milCap'] as const) for (let c = 0; c < sim.st.n; c++) expect(Number.isFinite(sim.st.f[k][c]), `${k}[${sim.st.ids[c]}]`).toBe(true);
   });
   it.each([1, 3])('no NaN, infinities or negative stocks after 300 years (seed %i)', (seed) => {
     const sim = new Simulation(b, { seed });

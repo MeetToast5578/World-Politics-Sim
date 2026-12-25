@@ -37,7 +37,9 @@ describe('diplomacy', () => {
     let seen = 0;
     for (let y = 0; y < 100; y++) {
       years(s3, 1);
-      for (const e of s3.st.events.slice(seen)) if (e.k === 'alliance_joined') {
+      const news = s3.st.events.slice(seen);
+      for (const [i, e] of news.entries()) if (e.k === 'alliance_joined') {
+        if (news.slice(i).some((x) => x.k === 'org_suspended' && x.c === e.c)) continue; // allowed when it joined, suspended since
         const t = s3.st.treaties.find((t) => t.members.includes(e.c) && t.members.length >= 3 && mayJoin(s3.st, s3.baseline, e.c, t));
         expect(t, `${s3.st.ids[e.c]} may not join`).toBeDefined();
       }

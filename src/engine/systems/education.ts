@@ -46,6 +46,7 @@ export function initEducation(st: WorldState, b: Baseline, p: Params): void {
     f.eduEntry0[c] = clamp(implied, f.eduYears[c] - 2, Math.max(f.eduYears[c], 0.9 * f.eduExp[c]) + 0.5);
     // TFP was calibrated with raw labour (initEconomy): take human capital out of it
     f.A[c] /= humanCapital(st, p, c) ** (1 - p.alpha);
+    f.trend[c] = Math.log(f.A[c]); // at the start, partners expect what they see
   });
 }
 

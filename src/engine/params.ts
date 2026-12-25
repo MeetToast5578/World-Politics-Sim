@@ -104,6 +104,13 @@ export const DEFAULT_PARAMS = {
   growthRegime: { sd: 0.01, years: 8 },
   /** Quarterly persistence of the business-cycle component (assumption). */
   cycleRho: 0.8,
+  /** A country's own cycle supplies the part of its observed growth volatility (2000-2019) that nothing else explains:
+   *  other = yearly s.d. of growth from foreign demand, oil, banking crises, growth regimes and politics together;
+   *  amplify = s.d. of growth per unit of own-cycle s.d. (employment and investment follow the cycle). Both measured in
+   *  the model: simulated volatility is about 0.9 times the observed one. shortcut: own cycles are bell-shaped where
+   *  real ones have rare deep falls, so matching volatility fully would bring back too many recession years (now 20%
+   *  of country-years, 25% before, 13% in 2000-2019). */
+  cycleOwn: { other: 0.018, amplify: 1.45, least: 0.3 },
   /** Share of business-cycle innovation variance that is a common world shock. Kose, Otrok & Whiteman (2003) attribute
    *  roughly 10-40% of output-growth variance to a world factor (higher for advanced economies). Assumption: 0.25. */
   globalShockShare: 0.25,
@@ -111,16 +118,25 @@ export const DEFAULT_PARAMS = {
    *  GDP in national accounts; 1.0 gives that order of magnitude with s ≈ 0.25. Assumption. */
   investCyclical: 1.0,
   /** Gravity trade network (systems/trade.ts). Distance elasticity ~0.9-1.0 and contiguity coefficient ~0.5-0.7 are
-   *  the central estimates of Head & Mayer (2014). spillover = domestic value-added share of gross exports (~0.7, OECD
-   *  TiVA) × income elasticity of partner import demand (~1): a partner's 1% domestic downturn lowers the exporter's
-   *  output by 0.7 × (exports to that partner / GDP) percent. frontierWeight: share of the catch-up target given by the
+   *  the central estimates of Head & Mayer (2014). spillover = elasticity of imports to output when it departs from trend (above 1:
+   *  trade swings more than output): a partner 1% below the output expected of it lowers the exporter's output by 1.5 ×
+   *  (home-made exports to it / GDP) percent, and so on round by round. The home-made share of exports is taken as
+   *  1 / (1 + exports/GDP): the more open, the more is re-exported (OECD TiVA: about 0.9 in the USA, 0.4 in Luxembourg);
+   *  it also keeps what a country can lose below its whole output. trendYears: how fast a lasting change becomes the new normal (assumption).
+   *  usualLoss: productivity lost to banking crises in an average year, which partners expect (measured in the model, so
+   *  that demand is neither above nor below normal on average).
+   *  scarring: share of each point-year of output lost to weak foreign demand that is never made up (hysteresis, DeLong
+   *  & Summers 2012: 0 to 0.24). Together they put the effect of a lasting 1% loss in China near 0.23% of world output
+   *  in the short run (Cashin, Mohaddes & Raissi 2017; npm run shocks). frontierWeight: share of the catch-up target given by the
    *  world frontier vs. the TFP of import sources (assumption, to calibrate). */
-  trade: { partners: 20, distElasticity: 1.0, contiguity: 0.6, minDistKm: 150, spillover: 0.7, frontierWeight: 0.5 },
+  trade: { partners: 20, distElasticity: 1.0, contiguity: 0.6, minDistKm: 150, spillover: 1.5, trendYears: 5, usualLoss: 0.002, scarring: 0.1, frontierWeight: 0.5 },
   /** World oil price: log deviation from baseline follows a quarterly AR(1). rho 0.95 ≈ 3.4-year half-life; sd 0.10 per
    *  quarter ≈ 20-30% annual volatility of real oil prices. energyCostShare ≈ energy spending / GDP (assumption),
    *  incomeEffect = share of the terms-of-trade windfall or loss (exposure × log price deviation) that shows up in output,
-   *  cpiWeight ≈ energy weight in consumer price baskets. All assumptions. */
-  oil: { rho: 0.95, sd: 0.1, energyCostShare: 0.06, incomeEffect: 0.5, cpiWeight: 0.06 },
+   *  cpiWeight ≈ energy weight in consumer price baskets. demand: price change per 1% of world output above trend =
+   *  income elasticity of oil use (~0.6) / short-run price elasticities of supply and demand (0.06-0.15 plus 0.12-0.35,
+   *  Baumeister & Hamilton 2019 and later). The rest are assumptions. */
+  oil: { demand: 2, rho: 0.95, sd: 0.1, energyCostShare: 0.06, incomeEffect: 0.5, cpiWeight: 0.06 },
   /** Inflation: target 3%/yr; Phillips slope 0.25 pp per 1% gap (estimates 0.1-0.3); expectations converge to the
    *  target at anchorSpeed × credibility and to realised inflation at adaptSpeed × (1 − credibility), per year;
    *  credibility = absorptive capacity (WGI government effectiveness). Assumptions. */
