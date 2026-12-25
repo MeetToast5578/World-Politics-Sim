@@ -20,6 +20,7 @@ import { initDemography, initTransitionResiduals, demographyYearly } from './sys
 import { initEconomy, initEconomyResiduals, economyQuarterly, economyYearly } from './systems/economy';
 import { initEducation, educationYearly } from './systems/education';
 import { initPoverty, povertyYearly } from './systems/poverty';
+import { initFinance, financeYearly } from './systems/finance';
 import { initEthnic, ethnicYearly, rescaleGroups } from './systems/ethnic';
 import { initLeaders, leadersYearly, newLeader } from './systems/leaders';
 import { buildTrade, type TradeNet } from './systems/trade';
@@ -34,7 +35,7 @@ import { initOrganisations, organisationsYearly } from './systems/organisations'
 import { initParties, seizePower } from './systems/parties';
 import { aggregate } from './systems/demography';
 
-export const RNG_STREAMS = ['economy', 'commodity', 'politics', 'diplomacy', 'conflict', 'organisations', 'parties', 'ethnic', 'leaders'] as const;
+export const RNG_STREAMS = ['economy', 'commodity', 'politics', 'diplomacy', 'conflict', 'organisations', 'parties', 'ethnic', 'leaders', 'finance'] as const;
 
 export interface SimConfig { seed: number; startDate?: string; params?: Partial<Params> }
 
@@ -67,6 +68,7 @@ export class Simulation {
     initPoverty(this.st, baseline, this.params);
     const sanc = baselineSanction(baseline);
     this.trade = buildTrade(baseline, this.st.f.gdp, this.params, (i, j) => 1 - this.params.diplomacy.sanctions.tradeCut * sanc(i, j));
+    initFinance(this.st, baseline, this.params, this.trade);
     this.pairs = buildPairs(baseline, this.trade, this.st.f.milCap, this.params);
     this.st.pair = Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(this.pairs.i.length)])) as Record<PairField, Float64Array>;
     initReligion(this.st, baseline);
@@ -120,6 +122,7 @@ export class Simulation {
       economyYearly(st, this.baseline, p, this.trade);
       educationYearly(st, this.baseline, p);
       povertyYearly(st, p);
+      financeYearly(st, this.baseline, p, this.rngs.finance, this.trade);
       religionYearly(st, this.baseline, p);
       diplomacyYearly(st, this.baseline, p, this.rngs.diplomacy, this.trade, this.pairs);
       organisationsYearly(st, this.baseline, p, this.rngs.organisations, this.pairs);
