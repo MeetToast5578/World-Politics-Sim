@@ -4,7 +4,7 @@
 //   placed largest-first without overlaps.
 // Overlay (animated): a dot on every armed conflict, pulsing for wars and civil wars, scaled by battle deaths; front lines as marching dashes;
 //   ripples with a short headline where news happens. Only the overlay runs every animation frame.
-// Pan with drag, zoom with wheel, click to select a country.
+// Pan with drag (mouse, pen or one finger), zoom with wheel or two fingers, click or tap to select a country.
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { geoEqualEarth, geoPath, geoGraticule10 } from 'd3-geo';
 import { feature, mesh } from 'topojson-client';
@@ -50,7 +50,8 @@ export function MapView({ topo, regions, fillFor, occupied, rebel, labels, wars,
   const overlay = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 800, h: 450 });
   const [view, setView] = useState<View>({ k: 1, x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number; x0: number; y0: number }>()); // held down on the map: where now, where first
+  const moved = useRef(false); // a drag or a pinch, not a click
   const [hovered, setHovered] = useState(-1);
 
   useEffect(() => {
@@ -252,6 +253,11 @@ export function MapView({ topo, regions, fillFor, occupied, rebel, labels, wars,
     const k = Math.min(60, Math.max(1, v.k * factor));
     return k === 1 ? { k, x: 0, y: 0 } : { k, x: mx - ((mx - v.x) * k) / v.k, y: my - ((my - v.y) * k) / v.k };
   });
+  /** Midpoint of the first two pointers held down and the distance between them (0 for one pointer). */
+  const grip = () => {
+    const [a, b = a] = pointers.current.values();
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
   const onWheel = (ev: React.WheelEvent) => {
     const rect = canvas.current!.getBoundingClientRect();
     zoomAt(ev.clientX - rect.left, ev.clientY - rect.top, Math.exp(-ev.deltaY * 0.0015));
@@ -265,25 +271,31 @@ export function MapView({ topo, regions, fillFor, occupied, rebel, labels, wars,
         role="img"
         aria-label="World map. Click a country to inspect it."
         onWheel={onWheel}
-        onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, moved: false }; }}
-        onMouseMove={(e) => {
-          const d = drag.current;
-          if (d && e.buttons) {
-            const dx = e.clientX - d.x, dy = e.clientY - d.y;
-            if (Math.abs(dx) + Math.abs(dy) > 2) d.moved = true;
-            d.x = e.clientX; d.y = e.clientY;
+        onPointerDown={(e) => {
+          if (e.isPrimary) pointers.current.clear();
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+          moved.current = pointers.current.size > 1;
+        }}
+        onPointerMove={(e) => {
+          const p = pointers.current.get(e.pointerId), rect = canvas.current!.getBoundingClientRect();
+          if (p && e.buttons) {
+            const g0 = grip();
+            p.x = e.clientX; p.y = e.clientY;
+            // a finger is never quite still during a tap
+            if (Math.hypot(p.x - p.x0, p.y - p.y0) > (e.pointerType === 'mouse' ? 2 : 10)) moved.current = true;
+            const g1 = grip(), dx = g1.x - g0.x, dy = g1.y - g0.y;
             setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
-          } else {
-            const i = hit(e), rect = canvas.current!.getBoundingClientRect();
+            if (g0.d) zoomAt(g1.x - rect.left, g1.y - rect.top, g1.d / g0.d);
+          } else if (e.pointerType === 'mouse') {
+            const i = hit(e);
             setHovered(i >= 0 ? regions[i].owner : -1);
             onHover(i >= 0 ? regions[i] : null, e.clientX - rect.left, e.clientY - rect.top, i);
           }
         }}
-        onMouseUp={(e) => {
-          if (drag.current && !drag.current.moved) { const i = hit(e); onSelect(i >= 0 && regions[i].owner >= 0 ? regions[i].owner : null); }
-          drag.current = null;
+        onPointerUp={(e) => {
+          if (pointers.current.delete(e.pointerId) && !moved.current) { const i = hit(e); onSelect(i >= 0 && regions[i].owner >= 0 ? regions[i].owner : null); }
         }}
-        onMouseLeave={() => { drag.current = null; setHovered(-1); onHover(null); }}
+        onPointerLeave={(e) => { pointers.current.delete(e.pointerId); setHovered(-1); onHover(null); }}
       />
       <canvas ref={overlay} className="map-overlay" style={{ width: size.w, height: size.h }} aria-hidden="true" />
       <div className="map-zoom">
