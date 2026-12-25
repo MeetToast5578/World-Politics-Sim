@@ -13,7 +13,10 @@ export const FIELDS = [
   'gdp', 'gdpPrevQ', 'gdpPrevY', 'K', 'A', 'tfpDrift', 'cycle', 'gap', 'cycleSd', 'sInv', 'sStruct', 'invResid', 'pppRatio', 'unemp', 'unempStar',
   'lfRate', 'negQ', 'absorb', 'inflation', 'piE', 'oilExp', 'rents', 'agriShare', 'indShare', 'agriResid', 'indResid', 'tradeShare',
   // public finance
-  'debt', 'revShare', 'primSpendShare', 'pb0', 'debtRatio0',
+  // levers: rev0 (tax take the government aims for), pb0 (primary balance it aims for), milex0 (peacetime army budget);
+  // revShare, civShare, milexShare: taxes, civil and military spending now (shares of GDP); *Used: the level people and
+  // firms are used to; *Ref: the level at the start
+  'debt', 'revShare', 'civShare', 'pb0', 'debtRatio0', 'revUsed', 'civUsed', 'milUsed', 'revRef', 'civRef',
   // military
   'milexShare', 'milCap', 'afRate', 'milex0',
   // armed conflict: warLoad = log(1 + battle deaths per person-year on the territory / 1e-4); warMem: conflict-trap memory

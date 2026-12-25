@@ -9,7 +9,9 @@
 //  - unemployment by Okun's law; labour = working-age pop × participation × (1 − u)
 //  - inflation: Phillips curve on the cycle + energy pass-through; expectations anchored to a target in proportion
 //    to institutional credibility, otherwise adaptive; surprise inflation erodes real public debt
-//  - public debt: budget identity, Bohn fiscal reaction, sovereign default when interest/revenue is too high
+//  - budget: taxes, civil spending, the army and interest; whatever taxes do not cover is borrowed. Civil spending adjusts
+//    toward what the balance the government aims for (Bohn fiscal reaction) leaves room for. Recent changes move demand
+//    (multipliers); lasting ones move growth. Sovereign default when interest/revenue is too high
 //  - military capital = perpetual inventory of military spending
 //  - yearly: sector shares (agriculture, industry, services) relax toward income curves; trade openness recomputed
 // Not modelled yet: exchange rates (PPP ratio fixed), multiple goods, resource depletion, monetary policy rates.
@@ -26,12 +28,25 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 /** Converts annual growth s.d. to the AR(1) innovation s.d. so year-over-year changes of the cycle match it. */
 export const cycleScale = (rho: number) => Math.sqrt((2 * (1 - rho ** 4)) / (1 - rho ** 2));
 
+/** Fiscal changes bite harder in slumps and less in booms (IMF: +60% to −40%). */
+export const slumpFactor = (p: Params, gap: number) => clamp(1 - p.fiscal.perGap * gap, 0.6, 1.6);
+
+/** Output gap from recent changes in taxes and spending. War spending of a country fought over is not a boost. */
+function fiscalGap(st: WorldState, p: Params, c: number): number {
+  const { f } = st, k = p.fiscal, m = k.spendMultiplier * f.absorb[c] * (1 - Math.min(0.9, f.tradeShare[c] / 200));
+  const spend = f.civShare[c] - f.civUsed[c] + (f.warLoad[c] > 0 ? 0 : f.milexShare[c] - f.milUsed[c]);
+  return slumpFactor(p, f.gap[c]) * (m * spend - k.taxMultiplier * (f.revShare[c] - f.revUsed[c]));
+}
+
+/** Military spending above the peacetime level that is paid by borrowing. */
+const warBorrowing = (st: WorldState, p: Params, c: number) => p.fiscal.warBorrowed * Math.max(0, st.f.milexShare[c] - st.f.milex0[c]);
+
 export function labour(st: WorldState, c: number): number {
   return st.f.p1[c] * st.f.lfRate[c] * (1 - st.f.unemp[c] / 100);
 }
 
 export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
-  const { f } = st;
+  const { f } = st, atWar = new Set(b.meta.conflict.active.flatMap((w) => (w.kind === 'interstate' ? [...w.a, ...w.b] : [])));
   b.countries.forEach((bc, c) => {
     const v = (k: string, dflt?: number) => {
       const o = bc.fields[k];
@@ -53,10 +68,13 @@ export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
     // public finance: primary balance implied by the overall balance and the interest bill
     f.debt[c] = (v('govDebt') / 100) * Y;
     f.debtRatio0[c] = f.debt[c] / Y;
-    f.revShare[c] = v('govRevenue') / 100;
-    f.pb0[c] = v('govBalance') / 100 + p.realRate * f.debtRatio0[c];
-    f.primSpendShare[c] = f.revShare[c] - f.pb0[c];
-    f.milexShare[c] = v('milexShare', 0) / 100;
+    f.revShare[c] = f.revUsed[c] = f.revRef[c] = v('govRevenue') / 100;
+    f.milexShare[c] = f.milUsed[c] = v('milexShare', 0) / 100;
+    // the peacetime army budget; of countries already in an interstate war, at most what mobilisation starts from
+    f.milex0[c] = atWar.has(bc.id) ? Math.min(f.milexShare[c], p.conflict.mobilise.base) : f.milexShare[c];
+    const pb = v('govBalance') / 100 + p.realRate * f.debtRatio0[c];
+    f.pb0[c] = pb + warBorrowing(st, p, c); // the balance aimed for once the war is over
+    f.civShare[c] = f.civUsed[c] = f.civRef[c] = Math.max(0, f.revShare[c] - pb - f.milexShare[c]);
     f.milCap[c] = (f.milexShare[c] * Y) / p.milDepreciation; // steady state of the perpetual inventory
     f.afRate[c] = v('armedForces', 0) / f.p1[c];
     f.inflation[c] = f.piE[c] = v('inflation');
@@ -104,7 +122,8 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     for (let k = 0; k < ps.length; k++) { const w = trade.a[ps[k]] * f.gdp[ps[k]] * trade.dist[c][k] * trade.mult[c][k]; impW += w; impLnA += w * Math.log(f.A[ps[k]]); } // w ∝ imports of c from j
     const partnerGap = impW > 0 ? impLnA / impW - lnA : 0;
     const gap = Math.max(0, p.trade.frontierWeight * (lnAf - lnA) + (1 - p.trade.frontierWeight) * partnerGap);
-    growthA[c] = p.frontierGrowth + p.catchUp * f.absorb[c] * gap;
+    growthA[c] = p.frontierGrowth + p.catchUp * f.absorb[c] * gap
+      - p.fiscal.taxDrag * (f.revShare[c] - f.revRef[c]) + p.fiscal.civilGain * (f.civShare[c] - f.civRef[c]);
   }
   // persistent growth regimes: AR(1) deviation of TFP growth (one draw per country per quarter, in index order)
   const rhoG = Math.exp(-DT / p.growthRegime.years), sdG = p.growthRegime.sd * Math.sqrt(1 - rhoG * rhoG);
@@ -113,13 +132,14 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   //    Draws happen for every country in index order, so the random sequence never depends on state.
   const world = rng.normal(), wg = Math.sqrt(p.globalShockShare), wi = Math.sqrt(1 - p.globalShockShare);
   for (let c = 0; c < n; c++) f.cycle[c] = p.cycleRho * f.cycle[c] + f.cycleSd[c] * (wg * world + wi * rng.normal());
-  // 3. output gaps: own cycle + partners' domestic cycles weighted by export shares + oil terms of trade
+  // 3. output gaps: own cycle + partners' domestic cycles weighted by export shares + oil terms of trade + fiscal impulse
   const gapNew = new Float64Array(n), W = worldGdp(f.gdp);
   for (let c = 0; c < n; c++) {
     let spill = 0;
     for (let k = 0; k < trade.partners[c].length; k++) spill += exportShare(trade, f.gdp, W, c, k) * f.cycle[trade.partners[c][k]];
-    gapNew[c] = f.cycle[c] + p.trade.spillover * spill + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn;
+    gapNew[c] = f.cycle[c] + p.trade.spillover * spill + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c);
   }
+  const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears);
   for (let c = 0; c < n; c++) {
     f.A[c] *= Math.exp(growthA[c] * DT);
     f.gap[c] = gapNew[c];
@@ -138,13 +158,14 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     f.inflation[c] += (piQ - f.inflation[c]) * 0.25; // smoothed to approximate a year-on-year rate
     const cred = f.absorb[c];
     f.piE[c] += DT * (cred * p.inflation.anchorSpeed * (p.inflation.target - f.piE[c]) + (1 - cred) * p.inflation.adaptSpeed * (piQ - f.piE[c]));
-    // budget identity: Δdebt = (primary spending − revenue) + interest; unexpected inflation erodes real debt
+    // budget identity: Δdebt = (civil + military spending − revenue) + interest; unexpected inflation erodes real debt
     const d = f.debt[c] / Y;
-    const pb = f.pb0[c] + p.bohn * (d - f.debtRatio0[c]);
-    f.primSpendShare[c] = f.revShare[c] - pb;
+    f.revUsed[c] += (f.revShare[c] - f.revUsed[c]) * adapt; f.civUsed[c] += (f.civShare[c] - f.civUsed[c]) * adapt; f.milUsed[c] += (f.milexShare[c] - f.milUsed[c]) * adapt;
+    const pb = f.pb0[c] + p.bohn * (d - f.debtRatio0[c]) - warBorrowing(st, p, c); // the balance the government aims for
+    f.civShare[c] += (Math.max(p.fiscal.floor * f.civRef[c], f.revShare[c] - f.milexShare[c] - pb) - f.civShare[c]) * adjust;
     const interest = interestRate(p, d, f.debtRatio0[c]) * f.debt[c];
     // shortcut: gross debt floors at 0; surpluses beyond that are not tracked as sovereign assets.
-    f.debt[c] = Math.max(0, f.debt[c] * Math.exp((-surprise / 100) * DT) + ((f.primSpendShare[c] - f.revShare[c]) * Y + interest) * DT);
+    f.debt[c] = Math.max(0, f.debt[c] * Math.exp((-surprise / 100) * DT) + ((f.civShare[c] + f.milexShare[c] - f.revShare[c]) * Y + interest) * DT);
     // Sovereign default: when interest absorbs too much revenue, debt is restructured with a haircut and output falls.
     const burden = interest / (f.revShare[c] * Y);
     if (burden > p.defaultBurden) {

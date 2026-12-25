@@ -141,7 +141,6 @@ function solveOffset(z: number[], max: number, target: number): number {
 
 export function initConflict(st: WorldState, b: Baseline, p: Params, net: ConflictNet, pn: PairNet): void {
   const f = st.f, idx = new Map(b.countries.map((c, k) => [c.id, k])), C = b.meta.conflict;
-  for (let c = 0; c < st.n; c++) f.milex0[c] = f.milexShare[c];
   for (const a of C.active) {
     const loc = idx.get(a.loc);
     if (loc === undefined) continue;
@@ -416,8 +415,8 @@ function nuclearStrike(st: WorldState, p: Params, user: number, target: number, 
 
 export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: ConflictNet, pn: PairNet): SecessionRequest[] {
   const secessions: SecessionRequest[] = [];
-  const f = st.f, P = p.conflict, n = st.n;
-  const belligerent = new Uint8Array(n), home = new Uint8Array(n);
+  const f = st.f, P = p.conflict, n = st.n, M = P.mobilise;
+  const belligerent = new Uint8Array(n), home = new Uint8Array(n), warBudget = new Float64Array(n);
   for (const w of st.wars.slice()) {
     // fixed draws per war per month
     const u1 = rng.normal(), u2 = rng.normal(), uEnd = rng.next(), uOut = rng.next(), uNuc = rng.next(), uRet = rng.next(), uSec = rng.next();
@@ -459,6 +458,8 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
     for (const c of w.a) belligerent[c] = 1;
     for (const c of w.b) belligerent[c] = 1;
     home[w.loc] = 1;
+    if (w.kind === 'interstate') for (const c of [...w.a, ...w.b]) warBudget[c] = Math.max(warBudget[c], M.base + (c === w.loc ? M.home * Math.min(1, f.warLoad[c] / 3) : 0));
+    else if (w.peak >= 1000) warBudget[w.loc] = Math.max(warBudget[w.loc], f.milex0[w.loc] + M.civil * Math.min(1, f.warLoad[w.loc] / 3));
     // nuclear use by a nuclear defender facing occupation or a foreign-imposed change of government
     if (w.kind === 'interstate' && net.nuclear[w.loc] && (w.occ > P.nuclear.occupied || (w.goal === 'government' && w.score > 0.7)) && uNuc < P.nuclear.useMonthly) {
       nuclearStrike(st, p, w.loc, w.a[0], w);
@@ -473,13 +474,13 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
   }
   for (let c = 0; c < n; c++) if (home[c] || belligerent[c]) aggregate(st, c);
   updateWarLoad(st);
-  const mem = Math.exp(-MONTH / P.memoryYears), M = P.mobilise;
+  const mem = Math.exp(-MONTH / P.memoryYears);
   for (let c = 0; c < n; c++) {
     f.warMem[c] = home[c] ? 1 : f.warMem[c] * mem;
     if (f.warLoad[c] > 0) { f.K[c] *= Math.exp(-P.damage.capital * f.warLoad[c] * MONTH); f.A[c] *= Math.exp(-P.damage.tfp * f.warLoad[c] * MONTH); }
-    // mobilisation: belligerents raise military spending; afterwards it returns to the pre-war level
-    const target = belligerent[c] ? Math.max(f.milex0[c], M.base + M.home * Math.min(1, f.warLoad[c] / 3) * home[c]) : f.milex0[c];
-    f.milexShare[c] += (target - f.milexShare[c]) * (1 - Math.exp(-MONTH / (belligerent[c] ? M.years : M.demobYears)));
+    // mobilisation: belligerents raise military spending; afterwards it returns to the peacetime level
+    const target = Math.max(f.milex0[c], warBudget[c]);
+    f.milexShare[c] += (target - f.milexShare[c]) * (1 - Math.exp(-MONTH / (target > f.milexShare[c] ? M.years : M.demobYears)));
   }
   return secessions;
 }

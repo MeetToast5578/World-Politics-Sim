@@ -60,7 +60,7 @@ start; the UI marks it "drawn".
 | Economy [implemented] | working-age pop, K, A, institutions (WGI), trade network, oil price, RNG | GDP, K, A, cycle, output gap, unemployment, inflation | quarterly (+ yearly structure) |
 | World commodity market [implemented, minimal] | RNG | oil price | quarterly |
 | Trade network [implemented] | baseline geography and GDP | partner sets and fit factors (derived cache) | built once |
-| Public finance [implemented, inside economy] | GDP, debt, revenue, spending shares | debt, primary spending, default events | quarterly |
+| Public finance [implemented, inside economy] | GDP, debt, taxes, civil and military spending | debt, civil spending, demand and growth effects, default events | quarterly |
 | Military capacity [implemented, minimal] | GDP, military spending share | military capital | quarterly |
 | Chronicle [implemented] | everything | events, milestone memo | quarterly + yearly |
 | Domestic politics [design] | economy, demography, institutions, events | government, policy levers, legitimacy, unrest | weekly / event-driven |
@@ -170,8 +170,12 @@ ln P_oil' = 0.95 ln P_oil + 0.10 ε                     oilExp = hydrocarbon ren
 unemployment u = clamp(u* − 0.4·100·gap, 0.5, 60)      Okun
 π_q  = π_e + 0.25·100·gap + 0.06·400·Δln P_oil          Phillips curve + energy pass-through (annual %)
 π_e' = π_e + Δt[θ(3 − π_e) + (1−θ)(π_q − π_e)]           credibility θ anchors expectations to a 3% target
-Debt' = Debt·e^(−(π_q − π_e)Δt/100) + [(G_prim − T) + r·Debt]·Δt      surprise inflation erodes real debt
-r = 1.5% + 3%·max(0, d − max(0.6, d_ref)),  pb = pb₀ + 0.04(d − d_ref),  default if r·Debt/T > 0.30
+Debt' = Debt·e^(−(π_q − π_e)Δt/100) + [(G_civil + G_military − T) + r·Debt]·Δt      surprise inflation erodes real debt
+r = 1.5% + 3%·max(0, d − max(0.6, d_ref)),  default if r·Debt/T > 0.30
+G_civil → T − G_military − pb over 3 years,  pb = pb₀ + 0.04(d − d_ref) − ½·(war spending above peacetime)
+gap  += m·Δ(G_civil + G_military) − 0.25·ΔT             Δ = share of GDP above what the country is used to (2-year memory);
+        m = effectiveness × (1 − imports/GDP); × 0.6-1.6 from boom to slump
+g_A  += 0.057·(G_civil − G_civil,₀) − 0.057·(T − T₀)       lasting effects on growth
 yearly: agriculture / industry shares relax to income curves; trade openness recomputed
 ```
 
@@ -189,8 +193,15 @@ A is calibrated so baseline Y equals WDI GDP; A_F is the highest A among countri
 parameter, with its source or the word "assumption", is in `src/engine/params.ts`.
 
 **Limitations:** one good; no exchange rates (PPP ratio frozen) or monetary policy rates; resource rents are a fixed
-share of GDP (no reserves or depletion); frontier growth is exogenous; fiscal reaction and default thresholds stand
-in for decisions that Phase 3 politics will make.
+share of GDP (no reserves or depletion); frontier growth is exogenous.
+
+**The levers.** `rev0` (the tax take the government aims for), `milex0` (the peacetime army budget) and `pb0` (the balance
+it aims for) are what a government decides; civil spending follows, because every dollar has to come from somewhere.
+Measured with the same seeds and one decision changed (medians of 7 worlds): taxes +10 points of GDP in the USA cut
+output 3% in the first quarter and debt by 30 points of GDP in five years, and are then spent; an army three times as
+large costs the USA 19 points of extra debt and 5 points of civil spending after five years and 4% of output after ten.
+Each size and its source is in `params.fiscal`. Not yet split into health, schools and roads, and lower civil spending
+does not yet shorten lives or schooling directly.
 
 ### 3.3 Religion [implemented, Phase 3]
 

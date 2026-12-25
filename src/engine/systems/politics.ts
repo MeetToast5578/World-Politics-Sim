@@ -1,7 +1,8 @@
 // Domestic politics (quarterly). Per country:
 //   demo        V-Dem electoral democracy index (0-1); regime = Regimes of the World category
 //               0 closed autocracy, 1 electoral autocracy, 2 electoral democracy, 3 liberal democracy
-//   approval    government approval (0-1): economic voting (growth surprise, misery index) and tenure fatigue
+//   approval    government approval (0-1): economic voting (growth surprise, misery index), spending cuts and tax
+//               rises, and tenure fatigue
 //   legit       regime legitimacy (0-1): initialised from WGI political stability, moves with remembered
 //               performance (long average of approval) and democratic change
 //   unrest      (0-1): initialised from WGI political stability; moves with misery, low approval, lost legitimacy,
@@ -23,6 +24,7 @@ import type { Rng } from '../rng';
 import type { WorldState, SimEvent } from '../state';
 import { cohortIndex } from '../state';
 import { gdpPppPc } from './demography';
+import { slumpFactor } from './economy';
 import { holdElection, seizePower } from './parties';
 import type { TradeNet } from './trade';
 
@@ -119,7 +121,9 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
     const mis = misery(st, c);
 
     // approval: economic voting + tenure fatigue + news shocks
-    const aTarget = clamp(0.5 + P.voteGrowth * (f.growthEma[c] - f.growthLong[c]) - P.voteMisery * (mis - f.misery0[c]) - P.fatigue * Math.max(0, f.govYears[c] - 2), 0.05, 0.95);
+    const cut = f.civUsed[c] - f.civShare[c], slump = slumpFactor(p, f.gap[c]);
+    const aTarget = clamp(0.5 + P.voteGrowth * (f.growthEma[c] - f.growthLong[c]) - P.voteMisery * (mis - f.misery0[c])
+      - (cut > 0 ? P.voteCuts * slump : P.voteSpending) * cut - P.voteTaxes * slump * (f.revShare[c] - f.revUsed[c]) - P.fatigue * Math.max(0, f.govYears[c] - 2), 0.05, 0.95);
     f.approval[c] = clamp(f.approval[c] + (aTarget - f.approval[c]) * ra + P.approvalNoise * uA, 0.02, 0.98);
 
     // legitimacy: remembered performance and democratic change, anchored at the baseline level
@@ -129,7 +133,7 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
 
     // unrest, relative to the country's own baseline
     const u = P.unrestW;
-    const uLogit = logit(f.unrest0[c]) + u.misery * (mis - f.misery0[c]) + u.approval * (0.5 - f.approval[c]) + u.poverty * (f.poverty[c] - f.poverty0[c])
+    const uLogit = logit(f.unrest0[c]) + u.cuts * Math.max(0, cut) + u.misery * (mis - f.misery0[c]) + u.approval * (0.5 - f.approval[c]) + u.poverty * (f.poverty[c] - f.poverty0[c])
       + u.legitimacy * (f.legit0[c] - f.legit[c]) + u.polarisation * (f.relPolar[c] - f.polar0[c]) + u.youth * (youthShare(st, c) - f.youth0[c])
       + p.conflict.damage.unrest * (f.warLoad[c] - f.warLoad0[c]); // fighting on the territory, relative to the start
     const prevUnrest = f.unrest[c];

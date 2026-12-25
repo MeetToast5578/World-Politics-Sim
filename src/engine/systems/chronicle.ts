@@ -64,7 +64,7 @@ export function chronicleYearly(st: WorldState): void {
     const d = f.debt[c] / f.gdp[c], dl = levelOf(d, DEBT_LEVELS), dk = `debt:${c}`;
     if (st.milestones[dk] === undefined) st.milestones[dk] = dl;
     else if (dl > st.milestones[dk]) {
-      emit(st, { k: 'debt_above', c, v: DEBT_LEVELS[dl], x: { primSpend: f.primSpendShare[c], rev: f.revShare[c] } });
+      emit(st, { k: 'debt_above', c, v: DEBT_LEVELS[dl], x: { primSpend: f.civShare[c] + f.milexShare[c], rev: f.revShare[c] } });
       st.milestones[dk] = dl;
     } else if (dl < st.milestones[dk]) st.milestones[dk] = dl;
   }

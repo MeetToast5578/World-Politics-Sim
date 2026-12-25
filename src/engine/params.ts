@@ -140,6 +140,18 @@ export const DEFAULT_PARAMS = {
   defaultHaircut: 0.37,
   /** Immediate output loss from default (log points). Literature range ~2-5% (Borensztein & Panizza 2009). */
   defaultOutputLoss: 0.03,
+  /** The budget: civil spending is what taxes leave after the army and the balance the government aims for; it adjusts
+   *  over adjustYears (multi-year consolidations), and until then borrowing fills the gap. warBorrowed: share of war
+   *  spending above the peacetime level that is borrowed (assumption: about half, as in the world wars).
+   *  Short run: 1% of GDP more spending raises output by spendMultiplier × government effectiveness (0-1) × (1 − imports/GDP):
+   *  ≈ 0.75 in rich and 0.1-0.3 in emerging economies; 1% more taxes lowers it by taxMultiplier; both are up to 60%
+   *  larger in slumps and 40% smaller in booms (perGap) and vanish within about five years (adaptYears), as in the IMF
+   *  survey of 41 studies (Batini, Eyraud, Forni & Weber 2014).
+   *  Long run: growth per year falls by taxDrag per unit of taxes and rises by civilGain per unit of civil spending above
+   *  the start: 10% more taxes (3.5% of GDP) change growth by −0.2 pp if spent unproductively, +0.2 pp if spent
+   *  productively (meta-analysis, Alinaghi & Reed 2021); civil spending is taken as half productive. floor: least civil
+   *  spending relative to the start (assumption). */
+  fiscal: { adjustYears: 3, warBorrowed: 0.5, spendMultiplier: 1, taxMultiplier: 0.25, perGap: 10, adaptYears: 2, taxDrag: 0.057, civilGain: 0.057, floor: 0.4 },
   /** Fiscal reaction: primary balance responds by this much per unit debt/GDP above baseline (Bohn 1998 ~0.03-0.05). */
   bohn: 0.04,
 
@@ -154,12 +166,17 @@ export const DEFAULT_PARAMS = {
     approvalNoise: 0.03,   // quarterly news/scandal shocks to approval
     voteGrowth: 1.5,       // approval per unit growth surprise (1 pp growth ≈ 1.5 pp approval; economic-voting literature)
     voteMisery: 0.01,      // approval per misery-index point (unemployment + compressed inflation)
+    /** approval lost per unit of GDP of recent cuts in civil spending and of tax rises (a consolidation of 1% of GDP
+     *  costs ≈ 1.6 points within a year, Heimberger & Matzner 2026; mostly cuts, taxes little: Jacques & Haffert
+     *  2021), and gained from recent spending increases (assumption) */
+    voteCuts: 3, voteTaxes: 0.5, voteSpending: 1,
     fatigue: 0.015,        // approval lost per year in office after two years ("cost of ruling")
     perfYears: 8, legitYears: 4,
     unrestYears: 0.5, unrestNoise: 0.02,
     /** Unrest log-odds per unit change from baseline. Signs follow the conflict literature (misery, legitimacy,
-     *  youth bulges: Urdal 2006; religious polarisation: Montalvo & Reynal-Querol 2005); magnitudes are assumptions. */
-    unrestW: { misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3 },
+     *  youth bulges: Urdal 2006; religious polarisation: Montalvo & Reynal-Querol 2005); magnitudes are assumptions,
+     *  except cuts (with approval, civil spending cuts of 5% of GDP double the odds: Ponticelli & Voth 2020). */
+    unrestW: { cuts: 5, misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3 },
     instabilityCost: 0.02, // annual output loss per unit of unrest above baseline (Aisen & Veiga 2013 order of magnitude)
     ideologyFiscal: 0.1,   // revenue/GDP moves ±10% of baseline with governing orientation (partisan theory; assumption)
     policyYears: 4,
@@ -299,9 +316,10 @@ export const DEFAULT_PARAMS = {
       maxDeathShare: 0.01, maxRefugeeShare: 0.004,
       /** rebel-held territory costs the state output (domestic cycle, per year per share held) and legitimacy */
       rebelOutput: 0.1, rebelLegitimacy: 0.2 },
-    /** Mobilisation: belligerents' military spending moves toward 4% of GDP plus up to 25% for the country fought
-     *  over (Ukraine 2023 ≈ 37%, Russia ≈ 6%), relaxing back to the pre-war level after (≈ 5 years). */
-    mobilise: { base: 0.04, home: 0.25, years: 1, demobYears: 5 },
+    /** Mobilisation: in wars between states, military spending moves toward 4% of GDP plus up to 25% for the country
+     *  fought over (Ukraine 2023 ≈ 37%, Russia ≈ 6%); a full civil war adds up to 8% (Sri Lanka spent 5-6% in its war,
+     *  Angola 17% in 1999); it relaxes back to the peacetime level after (≈ 5 years). */
+    mobilise: { base: 0.04, home: 0.25, civil: 0.08, years: 1, demobYears: 5 },
     /** Allies: a defence-treaty partner joins the defender with probability join·(1 + trust)/2 × reach, halved for
      *  multilateral treaties. Leeds et al. (2000) find commitments honoured ≈ 75% of the time when formally invoked,
      *  but invocations are rare: since 1990 almost no UCDP interstate conflict had states joining as belligerents. */
