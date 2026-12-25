@@ -79,14 +79,14 @@ export const DEFAULT_PARAMS = {
   poverty: { line: 3 * 365, giniYears: 20, giniWar: 0.3 },
 
   /** Banking crises (systems/finance.ts). Onset log-odds: −gap × output gap (recessions; Demirgüç-Kunt & Detragiache
-   *  1998), + inflation per 10 points, + debt per unit of debt/GDP above 0.6, + contagion × export-weighted share of
+   *  1998), + inflation per 10 points, + contagion × export-weighted share of
    *  partners in crisis (Kaminsky & Reinhart 2000); signs from the literature, sizes assumptions. Level solved at t0 to
    *  the observed onset rate. outputLoss / outputLossLater: cut to the business cycle at onset and in each later
    *  crisis year (lasting TFP loss), set so growth in onset years drops as observed (npm run crises). fiscalCost:
    *  share of GDP added to public debt at onset (Laeven & Valencia 2018: median direct fiscal cost ≈ 6-7% of GDP).
    *  cycleRho, cycleSd: yearly persistence and stationary s.d. (log-odds) of the global financial cycle, set so the
    *  largest yearly wave approaches 2008's (npm run crises). */
-  finance: { gap: 8, inflation: 0.3, debt: 1.0, contagion: 3, outputLoss: 0.05, outputLossLater: 0.015, fiscalCost: 0.067, cycleRho: 0.5, cycleSd: 0.8 },
+  finance: { gap: 8, inflation: 0.3, contagion: 3, outputLoss: 0.035, outputLossLater: 0.015, fiscalCost: 0.067, cycleRho: 0.5, cycleSd: 0.8 },
 
   // --- economy (Solow growth with technology diffusion) ---
   /** Capital share in Cobb-Douglas output. Gollin (2002) finds ~0.3-0.4 after correcting for self-employment. */
@@ -111,13 +111,17 @@ export const DEFAULT_PARAMS = {
   growthRegime: { sd: 0.01, years: 8 },
   /** Quarterly persistence of the business-cycle component (assumption). */
   cycleRho: 0.8,
-  /** A country's own cycle supplies the part of its observed growth volatility (2000-2019) that nothing else explains:
+  /** A country's own cycle supplies the part of its growth volatility that nothing else explains:
    *  other = yearly s.d. of growth from foreign demand, oil, banking crises, growth regimes and politics together;
-   *  amplify = s.d. of growth per unit of own-cycle s.d. (employment and investment follow the cycle). Both measured in
-   *  the model: simulated volatility is about 0.9 times the observed one. shortcut: own cycles are bell-shaped where
-   *  real ones have rare deep falls, so matching volatility fully would bring back too many recession years (now 20%
-   *  of country-years, 25% before, 13% in 2000-2019). */
-  cycleOwn: { other: 0.018, amplify: 1.45, least: 0.3 },
+   *  amplify = s.d. of growth per unit of own-cycle s.d. (employment and investment follow the cycle); both measured in
+   *  the model. carryOver = how much of a country's past volatility, relative to the median country, lasts: regressing
+   *  ln s.d. of growth in 2001-2019 on that of 1980-1999 gives 0.53 (136 countries, World Bank), 2001-2023 gives 0.44. */
+  cycleOwn: { other: 0.018, amplify: 1.45, least: 0.3, carryOver: 0.5 },
+  /** Tail of the falls in output (Tukey's h on the negative half of the shocks; 0 = bell-shaped). Real growth is mostly calm
+   *  with rare deep falls (Dupraz, Nakamura & Steinsson 2019, "plucking"). Growth within 157 countries in 2001-2023 (World
+   *  Bank) against the model from 2000: s.d. 3.3 / 3.2, skewness -0.8 / -0.6, kurtosis 4.9 / 3.4, worst 5% of years below
+   *  -4.2% / -4.3%, output falling in 13% / 17% of country-years. Bell-shaped shocks gave -0.1, 2.6 and 21%. */
+  shockTail: 0.4,
   /** Share of business-cycle innovation variance that is a common world shock. Kose, Otrok & Whiteman (2003) attribute
    *  roughly 10-40% of output-growth variance to a world factor (higher for advanced economies). Assumption: 0.25. */
   globalShockShare: 0.25,
@@ -184,7 +188,7 @@ export const DEFAULT_PARAMS = {
 
   // --- politics (systems/politics.ts) ---
   politics: {
-    termYears: 4,          // years between elections (typical 4-5; one value for all electoral regimes, assumption)
+    termYears: 4,          // years between elections where the country's own term is unknown
     approvalYears: 0.5,    // approval adjusts to conditions within months
     approvalNoise: 0.03,   // quarterly news/scandal shocks to approval
     voteGrowth: 1.5,       // approval per unit growth surprise (1 pp growth ≈ 1.5 pp approval; economic-voting literature)
@@ -208,7 +212,8 @@ export const DEFAULT_PARAMS = {
     /** Episodes: probability per year and s.d. of a jump in the democracy index, plus a push in the direction of
      *  legitimacy change. Set so ~10% of country-years change by more than 0.034 (V-Dem 2001-2023 90th percentile). */
     episode: { perYear: 0.18, size: 0.06, legitimacy: 0.1 },
-    election: { approval: 6, autocracy: 4, terms: 0.3 },
+    /** putOff: war load on the territory above which an interstate war stops elections (1 ≈ 170 deaths a year per million). */
+    election: { approval: 6, autocracy: 4, terms: 0.3, putOff: 1 },
     /** Coups: world attempts per year at baseline (Powell & Thyne data: roughly 2-5 a year since 2000), log-hazard
      *  weights (signs from the coup literature: autocracy, unrest, coup traps, recessions, low legitimacy, and log
      *  income — coups are rare in rich countries, Londregan & Poole 1990), base
@@ -317,9 +322,10 @@ export const DEFAULT_PARAMS = {
      *  model knows about each pair in 2000. Being equally strong had no effect there. Shared alliance and nuclear
      *  deterrence are assumptions (Bremer 1992, Russett & Oneal 2001): they stop wars more than clashes. Saturates at max
      *  per pair-year: even enduring rivalries (India-Pakistan) fight a few times per half-century. steady: the first year's
-     *  rate as a multiple of UCDP's 0.5 a year: the start is tenser than what follows, and the average over the next 30
-     *  years should match (measured with 1: 0.33 a year). */
-    interstate: { max: 0.08, steady: 1.5, contiguity: 3, democracy: 2.6, grievance: 1.3, distrust: 0.35, alliance: 1.2, nuclear: 2.5, unrest: 2.3,
+     *  rate, with the countries now at war counted as if at peace, as a multiple of UCDP's rate up to the start: the start
+     *  is tenser than what follows, and the average over the next 25 years should match (measured with 1.5: 0.87 of it
+     *  from 2000, 0.83 from 2010, 0.90 from 2026). */
+    interstate: { max: 0.08, steady: 1.7, contiguity: 3, democracy: 2.6, grievance: 1.3, distrust: 0.35, alliance: 1.2, nuclear: 2.5, unrest: 2.3,
       /** Wars need a quarrel: a grievance above motive, from an open dispute, a past conflict or a recent crisis. Only the
        *  largest militaries project force: countries without a land border fight only if one of them ranks among the top
        *  `projection` by military capital. */
@@ -350,10 +356,11 @@ export const DEFAULT_PARAMS = {
      *  with share × (difference − min) of its military capital (US aid to Ukraine ≈ 5% of US military spending in
      *  2022-23; magnitude assumption). Aid is shipped, so distance does not reduce it. */
     aid: { share: 0.03, min: 0.6 },
-    /** Consequences per unit warLoad (≈ 3 for Ukraine 2023, ≈ 0.1 for a minor insurgency): annual destruction of
-     *  capital and productivity (Collier 1999: civil war costs ≈ 2% growth/yr; Ukraine 2022 −29% GDP), civilians killed
-     *   per battle death (assumption 0.3), unrest. */
-    damage: { capital: 0.05, tfp: 0.01, civiliansPerDeath: 0.3, unrest: 0.3,
+    /** Consequences per unit warLoad (≈ 3 for Ukraine 2023, ≈ 0.1 for a minor insurgency). capital, tfp: destroyed a year
+     *  per unit the economy has not yet adapted to; it adapts within adaptYears. Real wars cost most at once (Ukraine −29%
+     *  in 2022, then +5%, +3%, +2%; Sudan −29%, −14%, +3%; Yemen −28%, −9%, −5%). Over five years of steady war the loss
+     *  is Collier's (1999) 2% a year. Civilians killed per battle death (assumption 0.3), unrest. */
+    damage: { capital: 0.135, tfp: 0.027, adaptYears: 2, civiliansPerDeath: 0.3, unrest: 0.3,
       /** cap: battle deaths ≤ 1% of the population a year. */
       maxDeathShare: 0.01,
       /** rebel-held territory costs the state output (domestic cycle, per year per share held) and legitimacy */

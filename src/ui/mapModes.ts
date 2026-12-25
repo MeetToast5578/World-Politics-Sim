@@ -19,7 +19,7 @@ export interface MapMode {
 
 export const MAP_MODES: MapMode[] = [
   { id: 'political', label: 'Countries', group: 'Main', kind: 'political', featured: true, about: 'Each country in its own colour. Click one to see what is happening there.' },
-  { id: 'gdpPc', label: 'Wealth', group: 'Main', kind: 'sequential', metric: 'gdpPc', log: true, fmt: fmtUsd, featured: true, about: 'Economic output per person, in 2023 dollars.', low: 'Poorer', high: 'Richer' },
+  { id: 'gdpPc', label: 'Wealth', group: 'Main', kind: 'sequential', metric: 'gdpPc', log: true, fmt: fmtUsd, featured: true, about: 'Economic output per person, in 2025 dollars.', low: 'Poorer', high: 'Richer' },
   { id: 'pop', label: 'Population', group: 'Main', kind: 'sequential', metric: 'pop', log: true, fmt: fmtNum, featured: true, about: 'Number of people.', low: 'Fewer', high: 'More' },
   { id: 'regime', label: 'Democracy', group: 'Main', kind: 'categorical', metric: 'regime', featured: true, about: 'How each country is governed, from dictatorship to full democracy.' },
   { id: 'unrest', label: 'Unrest', group: 'Main', kind: 'sequential', metric: 'unrest', fmt: (v) => fmtPct(v), featured: true, about: 'How angry and restless people are. High unrest can lead to protests, coups and revolutions.', low: 'Calm', high: 'Crisis' },
@@ -27,7 +27,7 @@ export const MAP_MODES: MapMode[] = [
   { id: 'alliances', label: 'Alliances', group: 'Main', kind: 'categorical', metric: 'bloc', featured: true, about: "Each country's largest military alliance." },
   { id: 'relations', label: 'Friends & rivals', group: 'Main', kind: 'diverging', metric: 'relSel', fmt: (v) => v.toFixed(2), featured: true, needsSelection: true, about: 'How every country feels about the country you selected.', low: 'Hostile', high: 'Friendly' },
 
-  { id: 'gdp', label: 'Size of economy', group: 'Economy', kind: 'sequential', metric: 'gdp', log: true, fmt: fmtUsd, about: 'Total economic output (GDP), in 2023 dollars.', low: 'Smaller', high: 'Larger' },
+  { id: 'gdp', label: 'Size of economy', group: 'Economy', kind: 'sequential', metric: 'gdp', log: true, fmt: fmtUsd, about: 'Total economic output (GDP), in 2025 dollars.', low: 'Smaller', high: 'Larger' },
   { id: 'growth', label: 'Economic growth', group: 'Economy', kind: 'diverging', metric: 'growth', fmt: (v) => fmtPct(v, 1), about: 'How much the economy grew over the last year.', low: 'Shrinking', high: 'Growing' },
   { id: 'unemp', label: 'Unemployment', group: 'Economy', kind: 'sequential', metric: 'unemp', fmt: (v) => `${v.toFixed(1)}%`, about: 'Share of the workforce without a job.', low: 'Few jobless', high: 'Many jobless' },
   { id: 'inflation', label: 'Inflation', group: 'Economy', kind: 'sequential', metric: 'inflation', fmt: (v) => `${v.toFixed(1)}%`, about: 'How fast prices are rising each year.', low: 'Stable prices', high: 'Rising fast' },
@@ -49,7 +49,7 @@ export const MAP_MODES: MapMode[] = [
   { id: 'relPolar', label: 'Religious divisions', group: 'People', kind: 'sequential', metric: 'relPolar', fmt: (v) => v.toFixed(2), about: 'How evenly split the population is between religious groups. Deep splits raise the risk of conflict.', low: 'United', high: 'Divided' },
   { id: 'nonrel', label: 'Non-religious', group: 'People', kind: 'sequential', metric: 'nonrel', fmt: (v) => fmtPct(v), about: 'Share of people with no religion.', low: 'Few', high: 'Many' },
 
-  { id: 'democracy', label: 'Democracy score', group: 'Politics', kind: 'sequential', metric: 'demo', fmt: (v) => v.toFixed(2), about: 'How democratic a country is, from 0 (none) to 1 (full). Starts from V-Dem 2023.', low: 'Autocratic', high: 'Democratic' },
+  { id: 'democracy', label: 'Democracy score', group: 'Politics', kind: 'sequential', metric: 'demo', fmt: (v) => v.toFixed(2), about: 'How democratic a country is, from 0 (none) to 1 (full). Starts from the latest V-Dem figures.', low: 'Autocratic', high: 'Democratic' },
   { id: 'approval', label: 'Government approval', group: 'Politics', kind: 'sequential', metric: 'approval', fmt: (v) => fmtPct(v), about: 'How popular the government is. Starts at 50% everywhere (there is no worldwide polling data).', low: 'Unpopular', high: 'Popular' },
   { id: 'coupRisk', label: 'Coup risk', group: 'Politics', kind: 'sequential', metric: 'coupRisk', log: true, fmt: (v) => fmtPct(v, 1), about: 'Chance of a coup attempt in the next year.', low: 'Low', high: 'High' },
   { id: 'ideology', label: 'Left or right', group: 'Politics', kind: 'diverging', metric: 'ideology', fmt: (v) => (v < -0.15 ? 'left' : v > 0.15 ? 'right' : 'centre') + ` (${v.toFixed(2)})`, about: 'Where the governing parties stand, from left to right. Grey: no party government (military or junta rule).', low: 'Left', high: 'Right' },

@@ -1,4 +1,4 @@
-// Small yearly trend chart. The first point is the 2023 data; later points are simulated.
+// Small yearly trend chart. The first point is the real data; later points are simulated.
 interface Props { years: number[]; values: number[]; fmt: (v: number) => string; label: string; height?: number }
 
 export function LineChart({ years, values, fmt, label, height = 56 }: Props) {

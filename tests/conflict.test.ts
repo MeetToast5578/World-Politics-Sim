@@ -9,7 +9,7 @@ import { b, years, worldPop } from './helpers';
 
 describe('armed conflict', () => {
   const id = (c: number) => b.countries[c].id;
-  it('starts with the conflicts under way in 2023 (UCDP)', () => {
+  it('starts with the conflicts under way at the end of 2025 (UCDP)', () => {
     const sim = new Simulation(b, { seed: 1 });
     const wars = sim.st.wars;
     expect(wars.some((w) => w.kind === 'interstate' && id(w.a[0]) === 'RUS' && id(w.loc) === 'UKR')).toBe(true);

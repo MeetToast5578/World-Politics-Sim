@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Simulation } from '../src/engine/sim';
+import { addMonths, formatDate } from '../src/engine/calendar';
 import { coupHazard } from '../src/engine/systems/politics';
 import { leaderAge, newLeader } from '../src/engine/systems/leaders';
 import { b, years } from './helpers';
@@ -36,14 +37,14 @@ describe('religion and politics', () => {
 });
 
 describe('parties and organisations', () => {
-  it('start from data: ruling parties (Wikidata) and memberships (EU 27, six AU members suspended)', () => {
+  it('start from data: ruling parties (Wikidata) and memberships (EU 27, seven AU members suspended)', () => {
     const sim = new Simulation(b, { seed: 2 }), st = sim.st, f = st.f, ix = (id: string) => st.ids.indexOf(id);
     expect(b.countries[ix('IND')].rulingParty?.name).toBe('Bharatiya Janata Party');
     expect(f.realParty[ix('IND')]).toBe(1);
     expect(f.govLead[ix('IND')]).toBe(b.countries[ix('IND')].rulingParty!.family);
     const o = (id: string) => b.meta.organisations.findIndex((x) => x.id === id), count = (id: string, s: number) => st.ids.filter((_, c) => st.orgMember[c * st.nOrg + o(id)] === s).length;
     expect(count('EU', 1)).toBe(27);
-    expect(count('AU', 2)).toBe(6);
+    expect(count('AU', 2)).toBe(7);
     expect(st.orgMember[ix('GBR') * st.nOrg + o('EU')]).toBe(3); // left in 2020
   });
   it('stay consistent over 40 years: votes sum to one, governments hold their own seats, statuses valid', () => {
@@ -62,6 +63,19 @@ describe('parties and organisations', () => {
   }, 120000);
 });
 
+describe('elections', () => {
+  it('follow the real calendar, and wait while a foreign army fights a large war in the country', () => {
+    const sim = new Simulation(b, { seed: 1 }), st = sim.st, f = st.f, ix = (id: string) => st.ids.indexOf(id);
+    expect([formatDate(f.nextElection[ix('USA')]), f.termYears[ix('USA')]]).toEqual(['2028-11-07', 4]);
+    expect([formatDate(f.nextElection[ix('FRA')]), f.termYears[ix('FRA')]]).toEqual(['2027-04-10', 5]);
+    expect(f.nextElection[ix('CHN')]).toBe(-1);
+    const held = (id: string) => st.events.some((e) => e.c === ix(id) && (e.k === 'election_won' || e.k === 'election_lost'));
+    const war = () => st.wars.some((w) => w.kind === 'interstate' && w.loc === ix('UKR'));
+    while (war() && st.day < st.startDay + 3653) { expect(held('UKR')).toBe(false); sim.advanceTo(addMonths(st.day, 1)); }
+    if (!war() && f.regime[ix('UKR')] >= 1) { years(sim, 1); expect(held('UKR')).toBe(true); }
+  }, 120000);
+});
+
 describe('leaders', () => {
   it('start with the real leader and are replaced by simulated ones', () => {
     const sim = new Simulation(b, { seed: 1 }), st = sim.st, usa = st.ids.indexOf('USA');
@@ -73,7 +87,7 @@ describe('leaders', () => {
     expect(st.f.leaderSince[usa]).toBe(st.day);
     expect(leaderAge(st, usa)).toBeGreaterThanOrEqual(32);
   });
-  it('leaders come and go: after 40 years few of the 2023 leaders are left, and none is older than 110', () => {
+  it('leaders come and go: after 40 years few of the real leaders are left, and none is older than 110', () => {
     const sim = new Simulation(b, { seed: 3 });
     years(sim, 40);
     const st = sim.st;

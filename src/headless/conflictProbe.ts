@@ -19,7 +19,7 @@ for (let s = 1; s <= seeds; s++) {
   const sim = new Simulation(b, { seed: s });
   const startIds = new Set(sim.st.wars.map((w) => w.id));
   const seen = new Map<number, { kind: string; start: number }>();
-  const y0 = 2024;
+  const y0 = b.meta.referenceYear + 1;
   let popStart = 0; for (let c = 0; c < sim.st.n; c++) popStart += totalPop(sim.st, c);
   for (let y = 1; y <= years; y++) {
     const before = sim.st.events.length, excluded = new Set<number>(), peace = new Set<number>();

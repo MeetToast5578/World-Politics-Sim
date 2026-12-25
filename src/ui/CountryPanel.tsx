@@ -174,7 +174,7 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
           <p className="plain">
             The current government has been in power for {f.govYears < 1 ? 'less than a year' : `${Math.floor(f.govYears)} year${Math.floor(f.govYears) === 1 ? '' : 's'}`}
             {f.govTerms > 0 ? ` and has been re-elected ${f.govTerms} time${f.govTerms > 1 ? 's' : ''}` : ''}.
-            {f.regime >= 1 && f.nextElection >= 0 ? ` Next election: ${formatDate(f.nextElection).slice(0, 7)}.` : ' No elections are scheduled.'}
+            {f.regime < 1 || f.nextElection < 0 ? ' No elections are scheduled.' : f.nextElection <= detail.day ? ' Elections are overdue.' : ` Next election: ${formatDate(f.nextElection).slice(0, 7)}.`}
           </p>
           <Parliament b={b} detail={detail} />
           <p className="fine">Constitution: {GOV_LABELS[bc.government.form]} ({f.propRep ? 'seats shared out in proportion to votes' : 'winner-takes-most elections'}).</p>
@@ -270,7 +270,7 @@ function DataTab({ b, detail }: { b: Baseline; detail: CountryDetail }) {
     ['Children per woman', f.tfr.toFixed(2), fmtNum(bf.tfr?.v ?? NaN), 'tfr'],
     ['Life expectancy (women / men)', `${f.e0F.toFixed(1)} / ${f.e0M.toFixed(1)}`, `${fmtNum(bf.lifeExpF?.v ?? NaN)} / ${fmtNum(bf.lifeExpM?.v ?? NaN)}`, 'lifeExpF'],
     ['Child deaths before 5, per 1,000', `${(f.u5F * 1000).toFixed(0)} / ${(f.u5M * 1000).toFixed(0)}`, `${fmtNum(bf.u5mrF?.v ?? NaN)} / ${fmtNum(bf.u5mrM?.v ?? NaN)}`, 'u5mrF'],
-    ['GDP (2023 dollars)', fmtUsd(f.gdp), fmtUsd(bf.gdp?.v ?? NaN), 'gdp'],
+    [`GDP (${b.meta.referenceYear} dollars)`, fmtUsd(f.gdp), fmtUsd(bf.gdp?.v ?? NaN), 'gdp'],
     ['GDP per person, purchasing power', fmtUsd((f.gdp * f.pppRatio) / P), fmtUsd((bf.gdpPpp?.v ?? NaN) / (bf.pop?.v ?? NaN)), 'gdpPpp'],
     ['Unemployment %', f.unemp.toFixed(1), fmtNum(bf.unemployment?.v ?? NaN), 'unemployment'],
     ['Inflation %', f.inflation.toFixed(1), fmtNum(bf.inflation?.v ?? NaN), 'inflation'],
@@ -286,7 +286,7 @@ function DataTab({ b, detail }: { b: Baseline; detail: CountryDetail }) {
   ];
   return (
     <div role="tabpanel">
-      <p className="fine">“Start” is the real 2023 value from public data; “Now” is the simulation. “Estimated” means the data was missing and filled in from similar countries.</p>
+      <p className="fine">“Start” is the real value from public data, for {b.meta.referenceYear} or the latest year before it; “Now” is the simulation. “Estimated” means the data was missing and filled in from similar countries.</p>
       {bc.id.startsWith('NS') && <p className="fine">This country did not exist at the start: it broke away during the simulation, so “Start” shows the figures of the country it left.</p>}
       <table className="data">
         <thead><tr><th scope="col"></th><th scope="col">Now</th><th scope="col">Start</th><th scope="col">Source</th></tr></thead>

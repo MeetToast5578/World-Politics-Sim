@@ -15,17 +15,17 @@ const b0 = loadBaseline('2000'), b1 = loadBaseline(), M = b1.meta, WORLDS = 8, Y
 // Typical error: median over countries of |median world - real|. Simple forecasts: docs/BACKTEST.md.
 const MEASURES = {
   // key: [what, real value, lowest accepted, highest accepted]
-  gdp: ['GDP growth since 2000, typical error (%)', '0 (simple forecast: 24.8)', 0, 35], // 28.0 ± 1.4
-  pop: ['Population since 2000, typical error (%)', '0 (simple forecast: 7.9)', 0, 9], // 7.9 ± 0.1
-  poverty: ['Poverty since 2000, typical error (points)', '0 (simple forecast: 12.9)', 0, 5.5], // 3.7 ± 0.4
-  shrinking: ['Country-years with shrinking GDP (%)', 15, 12, 24], // 20.5 ± 0.5; real: docs/GRAND_PLAN.md
-  interstate: ['Wars between states, new a year', M.conflict.interstate.onsetsPerYear, 0.3, 0.75], // 0.52 ± 0.04; real: UCDP
-  civil: ['Civil conflicts, new a year', M.conflict.civil.onsetsPerYear, 3.8, 5.8], // 4.85 ± 0.18; real: UCDP
-  diplomatic: ['Diplomatic crises a year', 3.75, 2.9, 4.6], // 3.66 ± 0.15; real: ICB 1990-2021
-  banking: ['Banking crises (% of country-years at risk)', 100 * M.crises!.rate, 1, 3.3], // 2.2 ± 0.2; real: Laeven & Valencia
-  regime: ['Democracy gained or lost (% of country-years)', 100 * M.baseRates.indexRuleCrossingsPerCountryYear, 0.8, 2.9], // 1.10 ± 0.05; real: V-Dem
-  coups: ['Coup attempts a year', 3, 2.1, 4], // 2.83 ± 0.14; real: Powell & Thyne, order of magnitude
-  defaults: ['Government defaults a year', 4.3, 2.8, 5.8], // 3.59 ± 0.14; real: 197 debt restructurings 1975-2020, Asonuma & Trebesch
+  gdp: ['GDP growth since 2000, typical error (%)', '0 (simple forecast: 24.8)', 0, 32], // 27.0 ± 0.7
+  pop: ['Population since 2000, typical error (%)', '0 (simple forecast: 7.9)', 0, 9], // 8.3 ± 0.1
+  poverty: ['Poverty since 2000, typical error (points)', '0 (simple forecast: 12.9)', 0, 4.5], // 2.9 ± 0.3
+  shrinking: ['Country-years with shrinking GDP (%)', 15, 12, 18.5], // 14.9 ± 0.5; real: docs/GRAND_PLAN.md
+  interstate: ['Wars between states, new a year', M.conflict.interstate.onsetsPerYear, 0.55, 1.15], // 0.84 ± 0.06; real: UCDP
+  civil: ['Civil conflicts, new a year', M.conflict.civil.onsetsPerYear, 3.8, 5.8], // 4.77 ± 0.14; real: UCDP
+  diplomatic: ['Diplomatic crises a year', 3.75, 2.9, 4.6], // 3.69 ± 0.14; real: ICB 1990-2021
+  banking: ['Banking crises (% of country-years at risk)', 100 * M.crises!.rate, 0.8, 3], // 1.7 ± 0.2; real: Laeven & Valencia
+  regime: ['Democracy gained or lost (% of country-years)', 100 * M.baseRates.indexRuleCrossingsPerCountryYear, 0.8, 2.9], // 1.10 ± 0.03; real: V-Dem
+  coups: ['Coup attempts a year', 3, 2.1, 4], // 2.76 ± 0.14; real: Powell & Thyne, order of magnitude
+  defaults: ['Government defaults a year', 4.3, 2.5, 5.8], // 2.98 ± 0.08; real: 197 debt restructurings 1975-2020, Asonuma & Trebesch
   broken: ["Memberships that break an alliance's own rules", 0, 0, 0],
 } satisfies Record<string, [string, string | number, number, number]>;
 

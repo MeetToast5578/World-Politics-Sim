@@ -1,6 +1,6 @@
 // International organisations (yearly, after diplomacy). Membership per country and organisation: 0 none, 1 member,
-// 2 suspended, 3 former member (rejoins only rarely: Britain, Qatar, Ecuador...). Starts from the curated 2023 (or 2000) membership lists.
-//   effects    relative to the start, so 2023 relations and trade are reproduced exactly: each organisation two
+// 2 suspended, 3 former member (rejoins only rarely: Britain, Qatar, Ecuador...). Starts from the membership lists in scripts/facts.mjs.
+//   effects    relative to the start, so the real relations and trade are reproduced exactly: each organisation two
 //              countries newly share adds trust (diplomacy driver "organisations"), and trade blocs (EU, ASEAN,
 //              Mercosur, ECOWAS) raise the pair's trade by e^w when both are members (and lower it when one leaves)
 //   suspension the African Union and ECOWAS suspend a member after a coup or an unconstitutional takeover (as with

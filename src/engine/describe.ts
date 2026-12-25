@@ -25,7 +25,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
   const rebels = grp(x.group), treaty = treatyName(x.treaty), pact = treaty && (treaty === 'NATO' ? treaty : `the ${treaty}`);
   switch (e.k) {
     case 'oil_shock':
-      return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (2023 = 100). Exporters gain, importers pay more.`);
+      return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (100 at the start). Exporters gain, importers pay more.`);
     case 'inflation_high':
       return s(`Inflation tops 25% in ${c}`, `Prices are rising ${e.v!.toFixed(0)}% a year; people expected ${x.expected.toFixed(0)}%.`);
     case 'inflation_tamed':
@@ -119,7 +119,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'regime_imposed':
       return s(`${c} installs a new government in ${o}`, `After defeating ${o}'s army.`);
     case 'banking_crisis':
-      return s(`Banking crisis in ${c}`, `Banks fail and the state steps in to rescue them.${x.contagion > 0.2 ? ` The crisis spread from trading partners (${pct(x.contagion)} of exports go to countries in crisis).` : ''}${x.gap < -0.02 ? ' The economy was already in recession.' : ''}${x.debt > 0.9 ? ' Public debt was already high.' : ''} The chance of this in a given year was ${pct(e.v!, 1)}.`);
+      return s(`Banking crisis in ${c}`, `Banks fail and the state steps in to rescue them.${x.contagion > 0.2 ? ` The crisis spread from trading partners (${pct(x.contagion)} of exports go to countries in crisis).` : ''}${x.gap < -0.02 ? ' The economy was already in recession.' : ''} The chance of this in a given year was ${pct(e.v!, 1)}.`);
     case 'banking_crisis_over':
       return s(`${c}'s banking crisis is over`, `After ${years(e.v!)} of credit crunch.`);
     case 'leader_died': {

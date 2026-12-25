@@ -155,7 +155,7 @@ export function initConflict(st: WorldState, b: Baseline, p: Params, net: Confli
     });
     f.warMem[loc] = 1;
   }
-  // shortcut: occupation is curated only for Russia-Ukraine; UCDP has no front lines. At the end of 2023 Russia held
+  // shortcut: occupation is curated only for Russia-Ukraine; UCDP has no front lines. At the end of 2023 and of 2025 Russia held
   // most of Luhansk and Donetsk and much of Zaporizhzhia (Crimea and Sevastopol are already Russian provinces in
   // Natural Earth's admin-1 data); here those three provinces. Other wars start with no occupation.
   for (const w of st.wars) {
@@ -169,14 +169,18 @@ export function initConflict(st: WorldState, b: Baseline, p: Params, net: Confli
     if (c !== undefined && !f.warMem[c]) f.warMem[c] = Math.exp(-(b.meta.referenceYear - last) / p.conflict.memoryYears);
   }
   updateWarLoad(st);
-  for (let c = 0; c < st.n; c++) f.warLoad0[c] = f.warLoad[c];
+  for (let c = 0; c < st.n; c++) {
+    f.warLoad0[c] = f.warLoad[c];
+    const since = Math.min(st.day, ...st.wars.map((w) => (w.loc === c ? w.start : st.day)));
+    f.warUsed[c] = f.warLoad[c] * (1 - Math.exp(-(st.day - since) / 365.25 / p.conflict.damage.adaptYears));
+  }
   // onset constants: expected world rates at t0 equal the UCDP rates
   const zc: number[] = [];
   for (let c = 0; c < st.n; c++) if (!inCivilWar(st, c) && totalPop(st, c) >= p.conflict.civil.minPop) zc.push(civilZ(st, p, net, c));
   st.g.offCivil = solveOffset(zc, p.conflict.civil.max, C.civil.onsetsPerYear);
-  // same candidates as at run time: countries already in an interstate war start no second one
-  const ally = allyFlags(st, pn), umb = umbrella(st, net), zi: number[] = [], fighting = interstateFlags(st), can = canAttack(st, p, net);
-  for (let q = 0; q < pn.i.length; q++) if (!fighting[pn.i[q]] && !fighting[pn.j[q]] && (can(pn.i[q], pn.j[q], q) || can(pn.j[q], pn.i[q], q))) zi.push(interZ(st, p, net, pn, q, ally, umb));
+  // countries fighting an interstate war start no second one, but they count here: their war will end while the offset stays
+  const ally = allyFlags(st, pn), umb = umbrella(st, net), zi: number[] = [], can = canAttack(st, p, net);
+  for (let q = 0; q < pn.i.length; q++) if (can(pn.i[q], pn.j[q], q) || can(pn.j[q], pn.i[q], q)) zi.push(interZ(st, p, net, pn, q, ally, umb));
   st.g.offWar = solveOffset(zi, p.conflict.interstate.max, p.conflict.interstate.steady * C.interstate.onsetsPerYear);
 }
 
@@ -461,7 +465,9 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
   const mem = Math.exp(-MONTH / P.memoryYears);
   for (let c = 0; c < n; c++) {
     f.warMem[c] = home[c] ? 1 : f.warMem[c] * mem;
-    if (f.warLoad[c] > 0) { f.K[c] *= Math.exp(-P.damage.capital * f.warLoad[c] * MONTH); f.A[c] *= Math.exp(-P.damage.tfp * f.warLoad[c] * MONTH); }
+    const hit = Math.max(0, f.warLoad[c] - f.warUsed[c]) * MONTH;
+    if (hit > 0) { f.K[c] *= Math.exp(-P.damage.capital * hit); f.A[c] *= Math.exp(-P.damage.tfp * hit); }
+    f.warUsed[c] += (f.warLoad[c] - f.warUsed[c]) * (1 - Math.exp(-MONTH / P.damage.adaptYears));
     // mobilisation: belligerents raise military spending; afterwards it returns to the peacetime level
     const target = Math.max(f.milex0[c], warBudget[c]);
     f.milexShare[c] += (target - f.milexShare[c]) * (1 - Math.exp(-MONTH / (target > f.milexShare[c] ? M.years : M.demobYears)));

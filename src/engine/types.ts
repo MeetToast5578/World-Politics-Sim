@@ -1,6 +1,7 @@
 // Shape of public/data/baseline.json (produced by scripts/build-data.mjs).
 
-export type SourceId = 'NE' | 'WDI' | 'WGI' | 'IMF' | 'WD' | 'NE_EST' | 'IMPUTED' | 'DERIVED' | 'VDEM' | 'WRP' | 'PROXY' | 'CIA_WFB' | 'ATOP' | 'UNGA' | 'CURATED' | 'UCDP' | 'SIPRI' | 'ORGS' | 'FLAGS' | 'HDR' | 'HCI' | 'EPR' | 'WPP' | 'ARCHIGOS' | 'IMF_IMTS' | 'GFDD' | 'WMEAT';
+/** Key of Baseline.meta.sources. */
+export type SourceId = string;
 
 /** A sourced observation: value, reference year, source. */
 export interface Obs { v: number; y: number; s: SourceId }
@@ -30,6 +31,8 @@ export interface BaselineCountry {
   /** the leader at the end of the reference year (Wikidata; head of state in presidential, semi-presidential,
    *  one-party and military systems, head of government otherwise); null where unknown */
   leader?: { name: string; born: number; since: string | null; role: 'hos' | 'hog'; s: SourceId } | null;
+  /** elections that decide who governs: the last before the start, the next due (null: overdue, none called), years between them */
+  elections?: { last: string | null; next: string | null; term: number | null; s: SourceId } | null;
   /** map colour derived from the flag (FLAGS), toned for the map; new states inherit their parent's */
   colour?: string;
 }

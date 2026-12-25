@@ -42,11 +42,19 @@ describe('baseline', () => {
     for (const c of b.countries) {
       expect(c.fields.pop?.v).toBeGreaterThan(0);
       expect(c.fields.gdp?.v).toBeGreaterThan(0);
-      expect(['WDI', 'NE_EST', 'IMPUTED']).toContain(c.fields.pop!.s);
+      expect(['WDI', 'IMF', 'NE_EST', 'IMPUTED', 'TWN_MOI']).toContain(c.fields.pop!.s);
     }
     // countries without World Bank data must not all share identical starting conditions
     const imputed = b.countries.filter((c) => c.fields.tfr?.s === 'IMPUTED');
     expect(new Set(imputed.map((c) => c.fields.pop!.v)).size).toBe(imputed.length);
+  });
+  it('Taiwan and countries without an army have figures of their own, and every source is documented', () => {
+    const f = (id: string) => b.countries.find((c) => c.id === id)!.fields;
+    expect(Object.entries(f('TWN')).filter(([, o]) => o!.s === 'IMPUTED').map(([k]) => k)).toEqual(['unIdeal']); // no seat in the UN
+    expect(f('TWN').tfr!.v).toBeLessThan(1);
+    expect(f('AND').milexShare!.v).toBe(0);
+    expect(f('PSE').milexShare!.v).toBeGreaterThan(1);
+    for (const c of b.countries) for (const o of Object.values(c.fields)) expect(b.meta.sources[o!.s]).toBeDefined();
   });
   it('every region with an owner points to an existing country', () => {
     const ids = new Set(b.countries.map((c) => c.id));

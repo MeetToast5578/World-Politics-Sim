@@ -20,13 +20,14 @@ export const FIELDS = [
   'debt', 'revShare', 'civShare', 'pb0', 'debtRatio0', 'revUsed', 'civUsed', 'milUsed', 'revRef', 'civRef',
   // military
   'milexShare', 'milCap', 'afRate', 'milex0',
-  // armed conflict: warLoad = log(1 + battle deaths per person-year on the territory / 1e-4); warMem: conflict-trap memory
-  'warLoad', 'warLoad0', 'warMem',
+  // armed conflict: warLoad = log(1 + battle deaths per person-year on the territory / 1e-4); warMem: conflict-trap memory;
+  // warUsed: the warLoad the economy has adapted to
+  'warLoad', 'warLoad0', 'warUsed', 'warMem',
   // religion (indices of the composition in WorldState.religion)
   'relFrac', 'relPolar', 'secCeil',
   // politics
   'demo', 'demo0', 'regime', 'approval', 'legit', 'legit0', 'perf', 'unrest', 'unrest0', 'ideology', 'govYears', 'govTerms',
-  'nextElection', 'coupMem', 'growthEma', 'growthLong', 'misery0', 'youth0', 'polar0', 'rev0',
+  'nextElection', 'termYears', 'coupMem', 'growthEma', 'growthLong', 'misery0', 'youth0', 'polar0', 'rev0',
   // parties (systems/parties.ts): vote shares of the eight families, governing family (−1 military, −2 council),
   // governing coalition (bitmask), dominant religion family code, proportional representation (1) or not (0)
   'v0', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'govLead', 'govMask', 'relFam', 'propRep',

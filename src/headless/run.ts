@@ -21,7 +21,7 @@ const world = () => {
 const t0 = performance.now();
 for (let y = 0; y <= years; y += 10) {
   const w = world();
-  console.log(`${formatDate(sim.st.day)}  pop ${(w.P / 1e9).toFixed(2)} bn  GDP ${(w.Y / 1e12).toFixed(1)} tn USD(2023)  65+ ${(w.old * 100).toFixed(1)}%  events ${sim.st.events.length}`);
+  console.log(`${formatDate(sim.st.day)}  pop ${(w.P / 1e9).toFixed(2)} bn  GDP ${(w.Y / 1e12).toFixed(1)} tn USD(${b.meta.referenceYear})  65+ ${(w.old * 100).toFixed(1)}%  events ${sim.st.events.length}`);
   if (y < years) sim.advanceTo(addMonths(sim.st.day, 12 * Math.min(10, years - y)));
 }
 const ms = performance.now() - t0;
