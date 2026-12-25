@@ -10,6 +10,7 @@ import { Simulation } from '../engine/sim';
 import { parseDate } from '../engine/calendar';
 import { totalPop } from '../engine/state';
 import { DEFAULT_PARAMS, type Params } from '../engine/params';
+import { obs, quantile } from './load';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (f: string): Baseline => JSON.parse(fs.readFileSync(path.join(root, 'public/data', f), 'utf8'));
@@ -46,7 +47,6 @@ const ms = performance.now() - t0;
 const coupsPerYear = coupAttempts / seeds / 23;
 
 // ---- observations
-const obs = (bl: Baseline, c: number, k: string) => { const o = bl.countries[c].fields[k]; return o && o.s !== 'IMPUTED' && o.s !== 'NE_EST' ? o.v : NaN; };
 const actual: Record<Metric, (c: number) => number> = {
   pop: (c) => obs(b1, c, 'pop'),
   gdpGrowth: (c) => obs(b1, c, 'gdpReal') / obs(b0, c, 'gdpReal'),
@@ -70,7 +70,6 @@ const naive: Record<Metric, (c: number) => number> = {
   poverty: (c) => obs(b0, c, 'poverty'),
 };
 
-const quantile = (xs: number[], q: number) => { const t = xs.slice().sort((a, b) => a - b); const i = (t.length - 1) * q, lo = Math.floor(i); return t[lo] + (t[Math.ceil(i)] - t[lo]) * (i - lo); };
 const median = (xs: number[]) => quantile(xs, 0.5);
 const pct = (x: number, d = 1) => `${(100 * x).toFixed(d)}%`;
 const logMetric = (m: Metric) => m === 'pop' || m === 'gdpGrowth';

@@ -19,7 +19,8 @@
     "leaders": "tsx src/headless/leadersProbe.ts",
     "trade": "tsx src/headless/tradeCheck.ts",
     "crises": "tsx src/headless/crisesProbe.ts",
-    "shocks": "tsx src/headless/shocks.ts"
+    "shocks": "tsx src/headless/shocks.ts",
+    "score": "tsx src/headless/score.ts"
   },
   "dependencies": {
     "@fontsource/lexend": "^5.2.11",
