@@ -588,6 +588,11 @@ of the first year lasted for ever. From 2000 to 2025 public debt now misses by 2
 changed), and five years ahead the large countries' debts come close to the IMF's own forecast. A government that sees more
 danger spends more on its army, by the amount found in 165 real countries.
 
+There is now one list of 19 actions ([design, section 3.14](DESIGN.md)): taxes, civil spending, army, default, sanctions, pacts,
+treaties, organisations, threats, crisis choices, wars, peace offers and sharing power with ethnic groups. The engine can already hand
+a country to a player, and orders are saved and replayed. The buttons come in Phase 2. Interest rates, spending by area and
+talks with rebels are still missing.
+
 ### Phase 2: the first playable version
 
 - Pick a country, get a briefing, choose ambitions.

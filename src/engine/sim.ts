@@ -15,7 +15,8 @@ import type { Baseline } from './types';
 import { DEFAULT_PARAMS, type Params } from './params';
 import { Rng } from './rng';
 import { civilFromDays, nextMonthStart } from './calendar';
-import { createState, totalPop, hashState, HIST_FIELDS, type WorldState } from './state';
+import { createState, totalPop, hashState, HIST_FIELDS, type Action, type WorldState } from './state';
+import { ACTIONS, refusal } from './actions';
 import { initDemography, initTransitionResiduals, demographyYearly } from './systems/demography';
 import { initEconomy, initEconomyResiduals, economyQuarterly, economyYearly } from './systems/economy';
 import { initEducation, educationYearly } from './systems/education';
@@ -121,7 +122,7 @@ export class Simulation {
     if (crisesMonthly(st, p, this.cnet, this.pairs)) applyTradeEffects(st, p, this.trade, this.pairs);
     for (const r of conflictMonthly(st, p, this.rngs.conflict, this.cnet, this.pairs)) this.secede(r);
     if ((m - 1) % 3 === 0) {
-      economyQuarterly(st, p, this.rngs.economy, this.rngs.commodity, this.trade, (c, x) => st.events.push({ d: st.day, k: 'sovereign_default', c, v: x.debtRatio, x }));
+      economyQuarterly(st, p, this.rngs.economy, this.rngs.commodity, this.trade);
       politicsQuarterly(st, p, this.rngs.politics, this.trade);
       chronicleQuarterly(st);
     }
@@ -208,7 +209,7 @@ export class Simulation {
     newLeader(st, this.params, c);
     f.govYears[c] = 0; f.govTerms[c] = 0; f.coupMem[c] = 0.5; f.warMem[c] = 1; f.warLoad[c] = f.warLoad0[c] = 0;
     if (!democratic) seizePower(st, c, false);
-    f.nextElection[c] = democratic ? st.day + 365 : -1; f.debtRatio0[c] = 0; f.unSanction[c] = 0; f.sanctionLoad[c] = 0;
+    f.nextElection[c] = democratic ? st.day + 365 : -1; f.debtRatio0[c] = 0; f.unSanction[c] = 0; f.sanctionLoad[c] = 0; f.held[c] = 0;
     st.newStates.push(ns);
     st.events.push({ d: st.day, k: 'independence', c, o: parent, v: moved, x: { share: r.share, provinces: r.provinces.length, democratic: democratic ? 1 : 0 } });
   }
@@ -219,11 +220,22 @@ export class Simulation {
     this.reseed(seed);
   }
 
-  /** Rebuild the world at `day` by deterministic replay from t0 (honouring branch points up to that day). */
+  /** Tell a government what to do (see actions.ts). Returns why it cannot, or null when it is done. */
+  order(a: Action): string | null {
+    const no = refusal(this, a);
+    if (no) return no;
+    this.st.orders.push({ ...a, day: this.st.day, after: this.st.branches.length });
+    ACTIONS[a.k].apply(this, a);
+    applyTradeEffects(this.st, this.params, this.trade, this.pairs);
+    return null;
+  }
+
+  /** Rebuild the world at `day` by deterministic replay from t0 (with the branches and orders up to that day). */
   rewindTo(day: number): void {
-    const branches = this.st.branches.filter((b) => b.day <= day);
-    const fresh = new Simulation(this.baseline0, { seed: this.st.seed, startDate: this.startDate, params: this.params });
-    for (const b of branches) { fresh.advanceTo(b.day); fresh.branch(b.seed); }
+    const { branches, orders } = this.st, fresh = new Simulation(this.baseline0, { seed: this.st.seed, startDate: this.startDate, params: this.params });
+    const branchUntil = (k: number) => { for (let i = fresh.st.branches.length; i < k; i++) { fresh.advanceTo(branches[i].day); fresh.branch(branches[i].seed); } };
+    for (const { day: d, after, ...a } of orders) if (d <= day) { branchUntil(after); fresh.advanceTo(d); fresh.order(a); }
+    branchUntil(branches.filter((b) => b.day <= day).length);
     fresh.advanceTo(Math.max(day, fresh.st.startDay));
     this.st = fresh.st;
     this.rngs = fresh.rngs;

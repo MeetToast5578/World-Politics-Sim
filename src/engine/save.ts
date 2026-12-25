@@ -6,7 +6,7 @@ import { Simulation } from './sim';
 import type { Params } from './params';
 
 const FORMAT = 'world-sim-save';
-const VERSION = 19; // 2: single-year age × sex cohorts; 3: religion and politics; 4: diplomacy; 5: armed conflict; 6: provinces; 7: new states; 8: organisations; 9: education; 10: ethnic groups; 11: growth regimes; 12: childbearing age; 13: leaders; 14: poverty; 15: banking crises; 16: one-sided defence promises, a real budget, expected output; 17: refugees by origin and host; 18: crises; 19: yearly budgets
+const VERSION = 20; // 2: single-year age × sex cohorts; 3: religion and politics; 4: diplomacy; 5: armed conflict; 6: provinces; 7: new states; 8: organisations; 9: education; 10: ethnic groups; 11: growth regimes; 12: childbearing age; 13: leaders; 14: poverty; 15: banking crises; 16: one-sided defence promises, a real budget, expected output; 17: refugees by origin and host; 18: crises; 19: yearly budgets; 20: orders
 
 function toB64(bytes: Uint8Array): string {
   let s = '';
@@ -33,7 +33,7 @@ export function saveWorld(sim: Simulation): string {
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, f64(st.pair[k])])),
     regionOwner: Array.from(st.regionOwner), provinceOwner: Array.from(st.provinceOwner),
     rng: Object.fromEntries(Object.entries(st.rng).map(([k, v]) => [k, Array.from(v)])),
-    branches: st.branches, events: st.events, milestones: st.milestones,
+    branches: st.branches, orders: st.orders, events: st.events, milestones: st.milestones,
     history: { years: st.history.years, data: Object.fromEntries(HIST_FIELDS.map((k) => [k, f32(st.history.data[k])])) },
   });
 }
@@ -65,7 +65,7 @@ export function loadWorld(baseline: Baseline, json: string): Simulation {
     })) as Record<PairField, Float64Array>,
     regionOwner: Int16Array.from(s.regionOwner), provinceOwner: Int16Array.from(s.provinceOwner),
     rng: Object.fromEntries(Object.entries(s.rng as Record<string, number[]>).map(([k, v]) => [k, Uint32Array.from(v)])),
-    branches: s.branches, events: s.events, milestones: s.milestones,
+    branches: s.branches, orders: s.orders, events: s.events, milestones: s.milestones,
     history: {
       years: s.history.years,
       data: Object.fromEntries(HIST_FIELDS.map((k) => [k, Array.from(new Float32Array(fromB64(s.history.data[k]).buffer))])) as any,

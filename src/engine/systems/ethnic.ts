@@ -68,17 +68,22 @@ export function rescaleGroups(st: WorldState, c: number, popBefore: number): voi
   if (P > 0) for (const g of st.groups) if (g.c === c) g.size = Math.min(1, (g.size * popBefore) / P);
 }
 
+/** A group gets a share of power, or loses it. */
+export function setAccess(st: WorldState, i: number, shares: boolean): void {
+  const g = st.groups[i], x = { demo: st.f.demo[g.c], size: g.size };
+  g.status = shares ? 2 : 1;
+  if (!shares) g.down = st.day;
+  emit(st, shares ? { k: 'group_included', c: g.c, v: i, x } : { k: 'group_excluded', c: g.c, v: i, x: { ...x, military: st.f.govLead[g.c] < 0 ? 1 : 0 } });
+}
+
 export function ethnicYearly(st: WorldState, b: Baseline, p: Params, rng: Rng): void {
   const rates = b.meta.ethnic?.rates;
   st.groups.forEach((g, i) => {
     const u = rng.next(); // one draw per group per year, whatever happens
-    if (!rates || g.status === 4 || g.c >= st.n) return;
+    if (!rates || g.status === 4 || g.c >= st.n || g.c === st.g.player) return;
     const h = hazardTerms(st, p, g);
     if (g.status <= EXCLUDED) {
-      if (u < rates.include * h / st.g.ethIn) { g.status = 2; emit(st, { k: 'group_included', c: g.c, v: i, x: { demo: st.f.demo[g.c], size: g.size } }); }
-    } else if (u < rates.exclude * h / st.g.ethEx) {
-      g.status = 1; g.down = st.day;
-      emit(st, { k: 'group_excluded', c: g.c, v: i, x: { demo: st.f.demo[g.c], size: g.size, military: st.f.govLead[g.c] < 0 ? 1 : 0 } });
-    }
+      if (u < rates.include * h / st.g.ethIn) setAccess(st, i, true);
+    } else if (u < rates.exclude * h / st.g.ethEx) setAccess(st, i, false);
   });
 }

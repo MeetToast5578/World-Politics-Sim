@@ -49,6 +49,14 @@ const meanTrust = (st: WorldState, pn: PairNet, c: number, members: number[]) =>
 };
 const trustWith = (st: WorldState, pn: PairNet, c: number, other: number) => { const q = other >= 0 ? pairOf(pn, st.n, c, other) : -1; return q >= 0 ? st.pair.trust[q] : 0; };
 
+/** Has a player asked to join, and not left since? */
+export const applied = (st: WorldState, c: number, o: number) => st.orders.filter((x) => x.c === c && x.id === o && (x.k === 'org.join' || x.k === 'org.leave')).at(-1)?.k === 'org.join';
+
+export function leaveOrganisation(st: WorldState, pn: PairNet, c: number, o: number, trust = meanTrust(st, pn, c, Array.from({ length: st.n }, (_, m) => m).filter((m) => st.orgMember[m * st.nOrg + o] === 1))): void {
+  st.orgMember[c * st.nOrg + o] = 3;
+  emit(st, { k: 'org_left', c, v: o, x: { trust } });
+}
+
 export function organisationsYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, pn: PairNet): void {
   const f = st.f, P = p.organisations, O = st.nOrg, n = st.n;
   const orgs = b.meta.organisations, cs = b.countries;
@@ -73,12 +81,10 @@ export function organisationsYearly(st: WorldState, b: Baseline, p: Params, rng:
         // suspension
         if ((rule.suspendCoup && takeover[c]) || (rule.minDemocracy && f.demo[c] < rule.minDemocracy * 0.5)) {
           st.orgMember[k] = 2; emit(st, { k: 'org_suspended', c, v: o, x: { demo: f.demo[c], coup: takeover[c] } });
-        } else if (u < P.exitBase * Math.exp(P.exitTrust * (0.3 - trust)) || (org.id === 'OPEC' && f.oilExp[c] < P.opecLeave && u < 0.1)) {
-          st.orgMember[k] = 3; emit(st, { k: 'org_left', c, v: o, x: { trust } });
-        }
+        } else if (c !== st.g.player && (u < P.exitBase * Math.exp(P.exitTrust * (0.3 - trust)) || (org.id === 'OPEC' && f.oilExp[c] < P.opecLeave && u < 0.1))) leaveOrganisation(st, pn, c, o, trust);
       } else if (s === 2) {
         if (f.regime[c] >= 1 && !takeover[c] && f.demo[c] >= (rule.minDemocracy ?? 0) * 0.5 && u < P.readmit) { st.orgMember[k] = 1; emit(st, { k: 'org_readmitted', c, v: o }); }
-        else if (rule.suspendedExit && u > 1 - rule.suspendedExit) { st.orgMember[k] = 3; emit(st, { k: 'org_left', c, v: o, x: { trust, suspended: 1 } }); }
+        else if (c !== st.g.player && rule.suspendedExit && u > 1 - rule.suspendedExit) { st.orgMember[k] = 3; emit(st, { k: 'org_left', c, v: o, x: { trust, suspended: 1 } }); }
       } else {
         // accession: eligibility, then a yearly hazard
         // microstates do not join the EU or OECD; China-centred clubs admit only recognised states (not Taiwan)
@@ -96,7 +102,7 @@ export function organisationsYearly(st: WorldState, b: Baseline, p: Params, rng:
           case 'BRICS': ok = recognised && totalPop(st, c) > 3e7 && trustWith(st, pn, c, CHN) > 0.3 && trustWith(st, pn, c, USA) < 0.3 && st.orgMember[c * O + orgs.findIndex((x) => x.id === 'OECD')] !== 1; break;
           case 'SCO': ok = recognised && bc.continent === 'Asia' && trustWith(st, pn, c, CHN) > 0.2 && trustWith(st, pn, c, RUS) > 0.2; break;
         }
-        if (ok && u < rule.join * (s === 3 ? P.formerRejoin : 1) && (org.id === 'AU' || !joined)) { joined++; st.orgMember[k] = 1; emit(st, { k: 'org_joined', c, v: o, x: { trust, demo: f.demo[c], income: y } }); }
+        if (ok && (c !== st.g.player || applied(st, c, o)) && u < rule.join * (s === 3 ? P.formerRejoin : 1) && (org.id === 'AU' || !joined)) { joined++; st.orgMember[k] = 1; emit(st, { k: 'org_joined', c, v: o, x: { trust, demo: f.demo[c], income: y } }); }
       }
     }
   }

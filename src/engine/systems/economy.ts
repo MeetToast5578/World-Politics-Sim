@@ -20,6 +20,7 @@ import type { Baseline } from '../types';
 import type { Params } from '../params';
 import type { Rng } from '../rng';
 import type { WorldState } from '../state';
+import { HELD } from './budget';
 import { curveAt, gdpPppPc } from './demography';
 import { humanCapital } from './education';
 import { exportShare, tradeOpenness, worldGdp, type TradeNet } from './trade';
@@ -47,7 +48,7 @@ function fiscalGap(st: WorldState, p: Params, c: number): number {
 }
 
 /** Taxes (share of GDP) the government is heading for: its aim, leaning with its place between left and right. */
-export const taxPlan = (st: WorldState, p: Params, c: number) => st.f.rev0[c] * (1 + p.politics.ideologyFiscal * st.f.ideology[c]);
+export const taxPlan = (st: WorldState, p: Params, c: number) => st.f.rev0[c] * (st.f.held[c] & HELD.taxes ? 1 : 1 + p.politics.ideologyFiscal * st.f.ideology[c]);
 
 /** Military spending above the peacetime level that is paid by borrowing. */
 const warBorrowing = (st: WorldState, p: Params, c: number) => p.fiscal.warBorrowed * Math.max(0, st.f.milexShare[c] - st.f.milex0[c]);
@@ -119,8 +120,20 @@ export function interestRate(p: Params, debtRatio: number, refRatio: number): nu
   return p.realRate + p.riskPremium * Math.max(0, debtRatio - Math.max(0.6, refRatio));
 }
 
-export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rng, trade: TradeNet,
-  onDefault?: (c: number, x: Record<string, number>) => void): void {
+/** Interest on the debt as a share of what the state takes in. */
+export const interestBurden = (st: WorldState, p: Params, c: number) => { const d = st.f.debt[c] / st.f.gdp[c]; return (interestRate(p, d, st.f.debtRatio0[c]) * d) / st.f.revShare[c]; };
+
+/** A government stops paying its debts: part of them is written off, output falls and lenders stay away for years. */
+export function stopPaying(st: WorldState, p: Params, c: number, burden = interestBurden(st, p, c)): void {
+  const { f } = st, D = p.default, Y = f.gdp[c], d = f.debt[c] / Y;
+  st.events.push({ d: st.day, k: 'sovereign_default', c, v: d, x: { debtRatio: d, burden } });
+  f.debt[c] *= 1 - D.haircut;
+  f.shutOut[c] = D.shutOut;
+  f.debtRatio0[c] = f.debt[c] / Y; // new reference: premium and fiscal reaction re-anchor after restructuring
+  f.cycle[c] -= D.outputLoss;
+}
+
+export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rng, trade: TradeNet): void {
   const { f, n } = st;
   // output relative to what was expected of each country (last quarter's), and of the world
   // shortcut: capital and people lost in wars are not in it (only war's productivity loss is); add them if war economies matter more
@@ -192,8 +205,10 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     const goal = f.pb0[c] + p.bohn * d - warBorrowing(st, p, c), speed = shut ? 1 - Math.exp(-DT / D.adjustYears) : adjust;
     const short = (shut ? Math.max(goal, interest / Y) : goal) - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c]);
     f.shutOut[c] = Math.max(0, f.shutOut[c] - DT);
-    f.rev0[c] = Math.max(0.02, f.rev0[c] + p.budget.byTaxes * speed * short);
-    f.civShare[c] = Math.max(p.fiscal.floor * f.civRef[c], f.civShare[c] - (1 - p.budget.byTaxes) * speed * short);
+    // what an order fixed stays; the rest has to make up for it. Nobody can order money that lenders refuse
+    const byTaxes = f.held[c] & HELD.taxes ? 0 : p.budget.byTaxes, told = f.held[c] & HELD.spending && !(shut && short > 0);
+    if (byTaxes) f.rev0[c] = Math.max(0.02, f.rev0[c] + byTaxes * speed * short);
+    f.civShare[c] = Math.max(p.fiscal.floor * f.civRef[c], told ? f.civShare[c] + (f.civGoal[c] - f.civShare[c]) * adjust : f.civShare[c] - (1 - byTaxes) * speed * short);
     // shortcut: gross debt floors at 0; surpluses beyond that are not tracked as sovereign assets.
     // In a slump output falls but what was promised is still paid, so the same spending is a larger share of it.
     const primary = f.civShare[c] * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + (shut ? 0 : p.budget.offBudget);
@@ -201,13 +216,7 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     // Sovereign default: when interest absorbs more revenue than the state can spare, debt is restructured with a haircut
     // and output falls.
     const burden = interest / (f.revShare[c] * Y);
-    if (!shut && burden > D.burden + D.effective * f.absorb[c]) {
-      onDefault?.(c, { debtRatio: f.debt[c] / Y, burden });
-      f.debt[c] *= 1 - D.haircut;
-      f.shutOut[c] = D.shutOut;
-      f.debtRatio0[c] = f.debt[c] / Y; // new reference: premium and fiscal reaction re-anchor after restructuring
-      f.cycle[c] -= D.outputLoss;
-    }
+    if (!shut && burden > D.burden + D.effective * f.absorb[c]) stopPaying(st, p, c, burden);
     f.milCap[c] += (f.milexShare[c] * Y - p.milDepreciation * f.milCap[c]) * DT;
   }
 }

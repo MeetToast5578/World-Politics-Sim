@@ -483,6 +483,37 @@ export function conflictYearly(st: WorldState, p: Params, rng: Rng, net: Conflic
   }
 }
 
+function enlist(st: WorldState, side: number[], m: number, enemy: number, lead: number, trust: number): void {
+  side.push(m);
+  emit(st, { k: 'war_joined', c: m, o: enemy, x: { trust, ally: lead } });
+}
+function enemies(st: WorldState, p: Params, pn: PairNet, x: number, y: number): void {
+  const q = pairOf(pn, st.n, x, y);
+  if (q >= 0) { st.pair.grievance[q] += p.conflict.allies.grievance; st.pair.trust[q] = Math.max(-1, st.pair.trust[q] - 0.3); }
+}
+
+/** c enters a war between two other states on the side of `lead`. */
+export function joinWar(st: WorldState, p: Params, pn: PairNet, w: War, c: number, lead: number): void {
+  const [side, other] = w.a.includes(lead) ? [w.a, w.b] : [w.b, w.a], q = pairOf(pn, st.n, c, lead);
+  enlist(st, side, c, other[0], lead, q >= 0 ? st.pair.trust[q] : 0);
+  for (const y of other) enemies(st, p, pn, c, y);
+}
+
+/** How the war goes for the side of c, −1 (losing) to 1 (winning). */
+export const fortunes = (w: War, c: number) => (w.a.includes(c) ? w.score : -w.score);
+
+/** Two states agree to stop where the armies stand. */
+export const makePeace = (st: WorldState, p: Params, net: ConflictNet, pn: PairNet, w: War): void => endWar(st, p, net, pn, w, 0, [], 1, true);
+
+/** c gives up a war between states: a helper goes home, an attacker leaves what it holds, a defender accepts the attacker's terms. */
+export function giveUp(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, w: War, c: number): void {
+  const side = w.a.includes(c) ? w.a : w.b;
+  if (side[0] !== c) { side.splice(side.indexOf(c), 1); emit(st, { k: 'war_left', c, o: side[0], x: { id: w.id } }); return; }
+  w.score = side === w.a ? -1 : 1;
+  if (side === w.a) { w.occ = 0; w.held = []; }
+  endWar(st, p, net, pn, w, 0, []);
+}
+
 /** att goes to war with def. backer: a great power that already stood behind def in the crisis (−1 if none). */
 export function startWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, att: number, def: number, backer: number, rng: Rng, why: Record<string, number>): void {
   const P = p.conflict, n = st.n, f = st.f, sev = Math.log(P.deaths.interMedian) + P.deaths.interSd * rng.normal(), fighting = interstateFlags(st), q = pairOf(pn, n, att, def);
@@ -496,16 +527,13 @@ export function startWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNe
     for (const t of st.treaties) if (t.members.includes(lead) && !t.members.includes(enemy)) for (const m of defenders(t)) { cand.add(m); if (t.members.length === 2) bilateral.add(m); }
     for (const m of [...cand].sort((x, y) => x - y)) {
       const um = rng.next();
-      if (m === att || m === def || w.a.includes(m) || w.b.includes(m) || fighting[m]) continue;
+      if (m === att || m === def || w.a.includes(m) || w.b.includes(m) || fighting[m] || m === st.g.player) continue; // a player is not dragged in
       const qm = pairOf(pn, n, m, lead), tr = qm >= 0 ? st.pair.trust[qm] : 0;
       const pm = ((1 + tr) / 2) * (m === backer ? P.allies.backer : pJoin * reach(net, p, n, m, w.loc) * (bilateral.has(m) ? 1 : P.allies.multilateral));
-      if (um < pm) { side.push(m); fighting[m] = 1; emit(st, { k: 'war_joined', c: m, o: enemy, x: { trust: tr, ally: lead } }); }
+      if (um < pm) { fighting[m] = 1; enlist(st, side, m, enemy, lead, tr); }
     }
   }
-  for (const x of w.a) for (const y of w.b) {
-    const qq = pairOf(pn, n, x, y);
-    if (qq >= 0) { st.pair.grievance[qq] += P.allies.grievance; st.pair.trust[qq] = Math.max(-1, st.pair.trust[qq] - 0.3); }
-  }
+  for (const x of w.a) for (const y of w.b) enemies(st, p, pn, x, y);
   f.approval[att] = Math.min(0.98, f.approval[att] + P.rally); f.approval[def] = Math.min(0.98, f.approval[def] + P.rally);
   st.wars.push(w);
 }
