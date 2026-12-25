@@ -101,6 +101,9 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
             <Stat label="Over 65" value={fmtPct(f.p2 / P)} arrow={trend(h.old)} />
             <Stat label="Migration last year" value={`${f.netMig >= 0 ? '+' : '−'}${fmtNum(Math.abs(f.netMig))}`} note={f.netMig >= 0 ? 'more arriving than leaving' : 'more leaving than arriving'} />
           </div>
+          {detail.refugees.from.length + detail.refugees.living.length > 0 && (
+            <p className="plain">{refugeePhrase('refugees from here live abroad, most of them in', detail.refugees.from, name)} {refugeePhrase('refugees live here, most of them from', detail.refugees.living, name)}</p>
+          )}
           <Pyramid f={detail.pyramid.f} m={detail.pyramid.m} />
           <h3>Education</h3>
           <div className="stats">
@@ -234,6 +237,10 @@ function Parliament({ b, detail }: { b: Baseline; detail: CountryDetail }) {
   );
 }
 
+function refugeePhrase(what: string, list: { c: number; n: number }[], name: (c: number) => string): string {
+  const total = list.reduce((s, r) => s + r.n, 0);
+  return total >= 1000 ? `${fmtNum(total)} ${what} ${list.slice(0, 3).map((r) => name(r.c)).join(', ')}.` : '';
+}
 function listPhrase(lead: string, names: string[]): string {
   if (!names.length) return lead === 'Sanctioned by' ? 'Not under sanctions.' : 'Imposes no sanctions.';
   return `${lead} ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} others` : ''}.`;

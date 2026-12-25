@@ -6,7 +6,8 @@
 //      npm run data -- --year 2000   -> baseline-2000.json (for backtesting; same geometry and entities)
 // Needs network; raw downloads are cached in .cache/.
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import readline from 'node:readline';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { topology } from 'topojson-server';
@@ -55,6 +56,7 @@ const SOURCES = {
   UNGA: { name: 'UN General Assembly ideal points (Bailey, Strezhnev & Voeten), Harvard Dataverse doi:10.7910/DVN/LEJUQZ', url: 'https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/LEJUQZ', license: 'CC0' },
   MID: { name: 'Correlates of War Dyadic Militarized Interstate Disputes 4.03 (to 2014)', url: 'https://correlatesofwar.org/data-sets/mids/', license: 'Free for research use with citation (COW terms)' },
   UCDP: { name: 'UCDP/PRIO Armed Conflict Dataset v26.1 and UCDP Battle-Related Deaths Dataset v26.1', url: 'https://ucdp.uu.se/downloads/', license: 'CC BY 4.0' },
+  UNHCR: { name: 'UNHCR Refugee Data Finder: refugees and others in need of international protection, by origin and host', url: 'https://www.unhcr.org/refugee-statistics/', license: 'CC BY 4.0' },
   ORGS: { name: 'Membership pages of the EU, African Union, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS and SCO (curated, see build script)', url: 'https://au.int/en/member_states/countryprofiles2', license: 'Facts cited' },
   SIPRI: { name: 'SIPRI Yearbook 2023: World nuclear forces; SIPRI Fact Sheet: Trends in World Military Expenditure 2024 (Taiwan)', url: 'https://www.sipri.org/yearbook/2023/07', license: 'Facts cited (list of nuclear-armed states, one budget figure)' },
   WMEAT: { name: 'US State Department, World Military Expenditures and Arms Transfers 2019 (North Korea; as reported by The Asia Business Daily)', url: 'https://cm.asiae.co.kr/en/article/2020011010545240444', license: 'Fact cited' },
@@ -343,6 +345,7 @@ async function alliances(countries) {
 const MID_WEIGHT = { 2: 0.05, 3: 0.1, 4: 0.3, 5: 1.0 };   // threat, display, use of force, war (assumption)
 const UCDP_WEIGHT = { 1: 0.5, 2: 1.5 };                    // minor (25-999 deaths/yr), war (1000+) (assumption)
 const GW_FIX = { 678: 'YEM', 260: 'DEU', 340: 'SRB' };     // Gleditsch-Ward codes that differ from COW numbers
+const gwId = (cw, x) => (/^[A-Z]{3}$/.test(x) ? x : GW_FIX[+x] ?? cw.num(x));
 const unz = async (name, url, entry) => {
   const zip = path.join(CACHE, name);
   if (!fs.existsSync(zip)) { const r = await fetch(url, { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error(`${r.status} ${url}`); fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer())); }
@@ -353,7 +356,33 @@ const csvRows = (txt) => {
   const h = split(lines[0]);
   return lines.slice(1).map((l) => Object.fromEntries(split(l).map((v, i) => [h[i], v])));
 };
-const ucdpAcd = async () => csvRows(await unz('ucdp_acd_261.zip', 'https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip', 'UcdpPrioConflict_v26_1.csv'));
+// UCDP files Israel's wars with Hamas and Hezbollah as civil wars inside Israel; here they are wars on a neighbour's soil.
+const FOUGHT_ABROAD = { 234: 'PSE', 426: 'LBN' };
+const abroad = (r) => (FOUGHT_ABROAD[r.conflict_id] ? { ...r, type_of_conflict: '2', gwno_b: FOUGHT_ABROAD[r.conflict_id], gwno_loc: FOUGHT_ABROAD[r.conflict_id], intl: true } : r);
+const ucdpAcd = async () => csvRows(await unz('ucdp_acd_261.zip', 'https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip', 'UcdpPrioConflict_v26_1.csv')).map(abroad);
+/** Battle deaths of the reference year from UCDP's single events: per conflict, in the last quarter and by country. */
+async function lastQuarter(gw) {
+  const name = `ucdp_ged_261_${REF_YEAR}.json`;
+  if (!cachedSync(name)) {
+    const zip = path.join(CACHE, 'ucdp_ged_261.zip'), out = {};
+    if (!fs.existsSync(zip)) { const r = await fetch('https://ucdp.uu.se/downloads/ged/ged261-csv.zip', { signal: AbortSignal.timeout(600000) }); if (!r.ok) throw new Error(`GED ${r.status}`); fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer())); }
+    let k = null, line = '';
+    for await (const part of readline.createInterface({ input: spawn('unzip', ['-p', zip]).stdout, crlfDelay: Infinity })) {
+      line += (line && ' ') + part;
+      if (line.split('"').length % 2 === 0) continue; // a quoted field runs on into the next line
+      const text = line; line = '';
+      if (k && text.split(',', 3)[2] !== String(REF_YEAR)) continue;
+      const [r] = parseCsv(text);
+      if (!k) { k = Object.fromEntries(r.map((x, i) => [x, i])); continue; }
+      if (r[k.type_of_violence] !== '1') continue;
+      const o = (out[r[k.conflict_new_id]] ??= { q4: 0, at: {} }), n = +r[k.best];
+      if (+r[k.date_end].slice(5, 7) >= 10) o.q4 += n;
+      o.at[r[k.country_id]] = (o.at[r[k.country_id]] ?? 0) + n;
+    }
+    fs.writeFileSync(path.join(CACHE, name), JSON.stringify(out));
+  }
+  return new Map(Object.entries(JSON.parse(cachedSync(name))).map(([id, o]) => [id, { rate: 4 * o.q4, at: gw(Object.entries(o.at).sort((x, y) => y[1] - x[1])[0][0]) }]));
+}
 async function conflictHistory(countries) {
   const cw = await cowCrosswalk(countries);
   const g = new Map(), add = (a, b, w, y) => {
@@ -362,24 +391,33 @@ async function conflictHistory(countries) {
     g.set(k, (g.get(k) ?? 0) + w * Math.exp(-(REF_YEAR - y) / 15));
   };
   const mids = csvRows(await unz('dyadic_mid403.zip', 'https://correlatesofwar.org/wp-content/uploads/dyadic_mid_4.03_update.zip', 'dyadic_mid_4.03_update/dyadic_mid_4.03.csv'));
-  for (const r of mids) if (+r.year >= REF_YEAR - 45) add(cw.num(r.statea), cw.num(r.stateb), MID_WEIGHT[+r.hihost] ?? 0, +r.year);
+  const starts = new Map(), counted = new Set(); // pair -> [clashes the first started minus those the second did, clashes]
+  for (const r of mids) {
+    if (+r.year < REF_YEAR - 45) continue;
+    const a = cw.num(r.statea), b = cw.num(r.stateb);
+    add(a, b, MID_WEIGHT[+r.hihost] ?? 0, +r.year);
+    const k = [a, b].sort().join('-');
+    if (!a || !b || +r.strtyr > REF_YEAR || r.orignata !== '1' || r.orignatb !== '1' || r.sideaa === r.sideab || counted.has(k + r.disno)) continue;
+    counted.add(k + r.disno);
+    const s = starts.get(k) ?? [0, 0]; s[0] += (r.sideaa === '1') === (a < b) ? 1 : -1; s[1]++; starts.set(k, s);
+  }
   const ucdp = await ucdpAcd();
-  const gw = (x) => GW_FIX[+x] ?? cw.num(x);
+  const gw = (x) => gwId(cw, x);
   for (const r of ucdp) {
-    if (r.type_of_conflict !== '2' || +r.year <= 2014) continue;
+    if (r.type_of_conflict !== '2' || (+r.year <= 2014 && !r.intl)) continue; // earlier years come from COW's disputes, which leave out non-states
     for (const a of r.gwno_a.split(',')) for (const b of r.gwno_b.split(',')) add(gw(a.trim()), gw(b.trim()), UCDP_WEIGHT[+r.intensity_level] ?? 0, +r.year);
   }
-  return [...g.entries()].filter(([, v]) => v >= 0.05).map(([k, v]) => { const [a, b] = k.split('-'); return { a, b, g: +v.toFixed(3) }; });
+  return [...g.entries()].filter(([, v]) => v >= 0.05).map(([k, v]) => { const [a, b] = k.split('-'), [d, n] = starts.get(k) ?? [0, 0]; return { a, b, g: +v.toFixed(3), first: +(d / (n + 2)).toFixed(2) }; });
 }
 
 // --- UCDP armed conflicts: conflicts under way at the reference year, base rates, battle deaths ----------------
 // Nuclear-armed states (SIPRI Yearbook 2023; Israel's arsenal is undeclared but documented there).
 const NUCLEAR = ['USA', 'RUS', 'CHN', 'FRA', 'GBR', 'IND', 'PAK', 'ISR', 'PRK'];
 async function conflicts(countries) {
-  const cw = await cowCrosswalk(countries), gw = (x) => GW_FIX[+x] ?? cw.num(x);
+  const cw = await cowCrosswalk(countries), gw = (x) => gwId(cw, x);
   const ids = (list) => [...new Set(list.split(',').map((x) => x.trim()).filter(Boolean).map(gw).filter(Boolean))];
   const acd = await ucdpAcd();
-  const brd = csvRows(await unz('ucdp_brd_261.zip', 'https://ucdp.uu.se/downloads/brd/ucdp-brd-conf-261-csv.zip', 'BattleDeaths_v26_1_conf.csv'));
+  const brd = csvRows(await unz('ucdp_brd_261.zip', 'https://ucdp.uu.se/downloads/brd/ucdp-brd-conf-261-csv.zip', 'BattleDeaths_v26_1_conf.csv')).map(abroad), quarter = await lastQuarter(gw);
   const deaths = new Map(brd.map((r) => [`${r.conflict_id}|${r.year}`, +r.bd_best]));
   const W1 = REF_YEAR, W0 = REF_YEAR - 33, D0 = Math.max(1989, W0); // battle deaths are recorded from 1989
   const q = (a, ps) => { a = a.slice().sort((x, y) => x - y); return Object.fromEntries(ps.map((p) => [`q${Math.round(p * 100)}`, +(a[Math.floor(p * (a.length - 1))] ?? NaN).toFixed(2)])); };
@@ -419,10 +457,13 @@ async function conflicts(countries) {
   // under way at the reference year (active that year and the episode not ended within it)
   const active = [];
   for (const e of eps.values()) {
-    const r = acd.find((x) => x.conflict_id === e.r.conflict_id && x.start_date2 === e.r.start_date2 && +x.year === W1);
-    if (!r || e.r.type_of_conflict !== '2' || (r.ep_end === '1')) continue;
-    const a = ids(r.gwno_a), b = ids(r.gwno_b);
-    if (a.length && b.length) active.push({ kind: 'interstate', a, b, loc: b[0], start: e.r.start_date2, goal: r.incompatibility === '2' ? 'government' : 'territory', deaths: deaths.get(`${r.conflict_id}|${W1}`) ?? 25, name: r.territory_name || null, intensity: +r.intensity_level });
+    const r = acd.find((x) => x.conflict_id === e.r.conflict_id && x.start_date2 === e.r.start_date2 && +x.year === W1), now = quarter.get(e.r.conflict_id);
+    // UCDP closes a conflict only once a whole quiet year has followed: here a war is under way if its last quarter was bloody
+    // enough for 25 deaths a year, goes on at that quarter's pace, and is fought where most people died
+    if (!r || e.r.type_of_conflict !== '2' || r.ep_end === '1' || !(now?.rate >= 25)) continue;
+    let a = ids(r.gwno_a), b = ids(r.gwno_b);
+    if (!r.intl && a.includes(now.at)) [a, b] = [b, a];
+    if (a.length && b.length) active.push({ kind: 'interstate', a, b, loc: r.intl || !b.includes(now.at) ? b[0] : now.at, start: e.r.start_date2, goal: r.incompatibility === '2' ? 'government' : 'territory', deaths: now.rate, name: r.territory_name || null, intensity: +r.intensity_level });
   }
   const r0ok = (t) => !/^(Islamic State|Fatah|Hamas)/i.test(t); // territory names, not group names
   for (const s of spells.filter((x) => x.last === W1)) {
@@ -433,7 +474,7 @@ async function conflicts(countries) {
     active.push({
       kind: 'civil', a: [s.loc, ...new Set(rows.flatMap((r) => small(r.gwno_a_2nd)))].filter((v, i, arr) => arr.indexOf(v) === i), b: [...new Set(rows.flatMap((r) => small(r.gwno_b_2nd)))].filter((x) => x !== s.loc),
       loc: s.loc, start: `${s.start}-01-01`, goal: rows.some((r) => r.incompatibility !== '1') ? 'government' : 'territory',
-      deaths: d.reduce((x, y) => x + y, 0), territory: rows.map((r) => r.territory_name).find((t) => t && r0ok(t)) ?? null, name: (() => { const g = main.side_b.split(',').map((x) => x.trim()); return g.length > 3 ? `${g.slice(0, 2).join(', ')} and others` : g.join(', '); })(), intensity: Math.max(...rows.map((r) => +r.intensity_level)),
+      deaths: Math.max(25, rows.reduce((x, r) => x + (quarter.get(r.conflict_id)?.rate ?? 0), 0)), territory: rows.map((r) => r.territory_name).find((t) => t && r0ok(t)) ?? null, name: (() => { const g = main.side_b.split(',').map((x) => x.trim()); return g.length > 3 ? `${g.slice(0, 2).join(', ')} and others` : g.join(', '); })(), intensity: Math.max(...rows.map((r) => +r.intensity_level)),
     });
   }
   return {
@@ -444,6 +485,32 @@ async function conflicts(countries) {
     battleDeathsPerYear: Math.round(brd.filter((r) => +r.year >= D0 && +r.year <= W1).reduce((x, r) => x + +r.bd_best, 0) / (W1 - D0 + 1)),
     active,
   };
+}
+
+// --- Refugees (UNHCR) ------------------------------------------------------------------------------------------
+const SEALED = ['PSE']; // borders closed to those fleeing (UN OCHA, Gaza): people there cannot get out
+/** Refugees by origin and host at the reference year; and net migration without them, since the simulation moves refugees itself. */
+async function refugees(countries, regions, raw) {
+  const owner = Object.fromEntries(regions.map((r) => [r.dataCode, r.owner]));
+  const stocks = async (y) => {
+    const m = new Map(), d = JSON.parse(await cached(`unhcr_${y}.json`, `https://api.unhcr.org/population/v1/population/?limit=10000&page=1&year=${y}&coo_all=true&coa_all=true`));
+    if (d.maxPages > 1) throw new Error('UNHCR: more than one page');
+    for (const r of d.items) {
+      const o = owner[r.coo_iso], h = owner[r.coa_iso], n = (+r.refugees || 0) + (+r.oip || 0);
+      if (o && h && o !== h && n > 0) m.set(`${o}|${h}`, (m.get(`${o}|${h}`) ?? 0) + n);
+    }
+    return m;
+  };
+  const now = await stocks(REF_YEAR), before = await stocks(MIN_YEAR - 1), years = REF_YEAR - MIN_YEAR + 1, flow = {}; // refugees arriving minus leaving, a year
+  for (const [m, s] of [[now, 1 / years], [before, -1 / years]]) for (const [k, n] of m) { const [o, h] = k.split('|'); flow[h] = (flow[h] ?? 0) + s * n; flow[o] = (flow[o] ?? 0) - s * n; }
+  for (const c of countries) {
+    const obs = regions.filter((r) => r.owner === c.id).map((r) => raw[r.dataCode]).filter(Boolean);
+    if (!obs.length) continue;
+    // sources disagree, so flight can explain all of the recorded movement but never turn it round
+    const v = obs.reduce((s, o) => s + o.v, 0), w = v - (flow[c.id] ?? 0);
+    c.fields.netMigration = { v: Math.round(v > 0 ? Math.min(v, Math.max(0, w)) : Math.max(v, Math.min(0, w))), y: Math.max(...obs.map((o) => o.y)), s: 'WDI' };
+  }
+  return { stocks: [...now].filter(([, n]) => n >= 1000).sort((x, y) => y[1] - x[1]).map(([k, n]) => [...k.split('|'), n]), sealed: SEALED };
 }
 
 // --- International organisations (curated from the organisations' membership pages; joining year, leaving year) ---
@@ -1188,7 +1255,7 @@ async function main() {
   const grievances = await conflictHistory(countries);
   const conflict = await conflicts(countries);
   const orgs = organisations(countries);
-  const crises = await bankingCrises(countries);
+  const crises = await bankingCrises(countries), refugee = await refugees(countries, regions, ind.netMigration);
   console.log('banking crises', JSON.stringify({ ...crises, lastCrisis: Object.keys(crises.lastCrisis).length }));
   const tradeFlows = await bilateralTrade(countries);
   console.log('bilateral trade', tradeFlows.pairs.length, 'pairs from', tradeFlows.reporters, 'reporters');
@@ -1248,7 +1315,7 @@ async function main() {
       indicators: Object.fromEntries(Object.entries(allFields).map(([k, [s, code, agg]]) => [k, { source: s, code, agg }])),
       curves, coverage, baseRates: { ...vd.baseRates, alliances: al.rates }, secularisation,
       diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: sanctionYear, foreignPolicy, grievances, disputes: openDisputes(countries) },
-      tradeFlows, crises, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
+      refugees: refugee, tradeFlows, crises, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
       religions: RELIGIONS.map(([, label, family]) => ({ label, family })),
     },
     countries: countries.map(({ members, ...c }) => c),
@@ -1280,13 +1347,15 @@ function fillArmies(countries) {
   }
 }
 
-/** Refresh only the treaties, disputes and missing armies of an existing baseline (npm run data -- [--year Y] --relations):
- *  needs ATOP and COW alone. */
+/** Refresh only the treaties, disputes, missing armies, wars and refugees of an existing baseline
+ *  (npm run data -- [--year Y] --relations): needs ATOP, COW, UCDP, UNHCR and one World Bank series. */
 async function refreshRelations() {
   const f = path.join(OUT, OUT_NAME), b = JSON.parse(fs.readFileSync(f, 'utf8')), al = await alliances(b.countries);
   fillArmies(b.countries); b.meta.sources = SOURCES; b.meta.diplomacy.disputes = openDisputes(b.countries);
   Object.assign(b.meta.diplomacy, { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes });
   b.meta.baseRates.alliances = al.rates;
+  b.meta.diplomacy.grievances = await conflictHistory(b.countries); b.meta.conflict = await conflicts(b.countries);
+  b.meta.refugees = await refugees(b.countries, b.regions, await wbIndicator(WDI.netMigration[1], 'WDI', 'mean'));
   fs.writeFileSync(f, JSON.stringify(b));
   console.log(OUT_NAME, b.meta.diplomacy.disputes.length, 'disputes;', al.treaties.length, 'treaties;', JSON.stringify(al.rates), al.notes.join('; '));
 }

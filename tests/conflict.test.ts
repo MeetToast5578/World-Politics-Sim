@@ -4,6 +4,7 @@ import { civilFromDays } from '../src/engine/calendar';
 import { saveWorld, loadWorld } from '../src/engine/save';
 import { totalPop } from '../src/engine/state';
 import { transferTerritory } from '../src/engine/systems/conflict';
+import { abroad, flee, refugeesYearly } from '../src/engine/systems/refugees';
 import { b, years, worldPop } from './helpers';
 
 describe('armed conflict', () => {
@@ -12,8 +13,23 @@ describe('armed conflict', () => {
     const sim = new Simulation(b, { seed: 1 });
     const wars = sim.st.wars;
     expect(wars.some((w) => w.kind === 'interstate' && id(w.a[0]) === 'RUS' && id(w.loc) === 'UKR')).toBe(true);
-    for (const c of ['SDN', 'MMR', 'SYR', 'ISR']) expect(wars.some((w) => w.kind === 'civil' && id(w.loc) === c)).toBe(true);
+    for (const c of ['SDN', 'MMR', 'SYR']) expect(wars.some((w) => w.kind === 'civil' && id(w.loc) === c)).toBe(true);
     expect(wars.length).toBe(b.meta.conflict.active.length);
+  });
+  it('Gaza is a war of Israel on Palestinian soil, not a civil war inside Israel', () => {
+    const w = new Simulation(b, { seed: 1 }).st.wars.find((x) => id(x.loc) === 'PSE')!;
+    expect([w.kind, id(w.a[0]), id(w.b[0])]).toEqual(['interstate', 'ISR', 'PSE']);
+  });
+  it('refugees leave without anyone vanishing, even from an island, and part of them go home once there is peace', () => {
+    const sim = new Simulation(b, { seed: 1 }), st = sim.st, lka = st.ids.indexOf('LKA'), P = worldPop(sim), before = abroad(st, lka);
+    flee(st, sim.params, sim.cnet.dist, sim.cnet.contig, lka, -1, 20000);
+    const out = abroad(st, lka);
+    expect(out - before).toBeGreaterThan(1e5);
+    expect(worldPop(sim)).toBeCloseTo(P, 0);
+    refugeesYearly(st, sim.params);
+    expect(worldPop(sim)).toBeCloseTo(P, 0);
+    expect(abroad(st, lka) / out).toBeCloseTo((1 - sim.params.refugees.returnPeace) * (1 - sim.params.refugees.settle), 2);
+    for (let c = 0; c < st.n; c++) { let s = 0; for (let r = 0; r < st.nRel; r++) s += st.religion[c * st.nRel + r]; expect(s).toBeCloseTo(1, 9); }
   });
   it('fronts move province by province: Russia starts holding Donetsk, Luhansk and Zaporizhzhia; held provinces stay consistent', () => {
     const sim = new Simulation(b, { seed: 3 });

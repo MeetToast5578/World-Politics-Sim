@@ -78,10 +78,12 @@ export interface Baseline {
       sanctions: { sender: string; target: string; intensity: number; since: number; programme: string }[];
       foreignPolicy: { slopeOnDemocracy: number; r2: number; n: number };
       /** Initial grievance per pair from conflict history (MIDs to 2014, UCDP interstate conflicts after). */
-      grievances: { a: string; b: string; g: number }[];
+      grievances: { a: string; b: string; g: number; /** who used to start their clashes: 1 always a, -1 always b */ first: number }[];
       /** Quarrels no settlement has ended. w: 1 a claim to the whole country (or its existence), 0.5 contested, 0.25 dormant. */
       disputes: { a: string; b: string; w: number; since: number; over: string }[];
     };
+    /** Refugees at the reference year (UNHCR): [origin, host, people]; sealed: countries nobody can leave. */
+    refugees: { stocks: [string, string, number][]; sealed: string[] };
     /** UCDP armed conflicts: those under way at the reference year, and observed rates over the 34 years before it. */
     /** UN WPP 2024 medium-variant projections per country (validation only; the simulation never reads them) */
     /** Bilateral goods trade at the reference year (IMF IMTS): [country id, country id, X_ab + X_ba in USD], each

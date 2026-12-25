@@ -83,6 +83,7 @@ export function extendPairs(net: PairNet, b: Baseline, trade: TradeNet, n: numbe
   const cat = <T extends Int32Array | Float64Array>(a: T, xs: number[]) => { const o = new (a.constructor as any)(a.length + xs.length) as T; o.set(a); o.set(xs, a.length); return o; };
   net.i = cat(net.i, list); net.j = cat(net.j, list.map(() => c));
   net.prox = cat(net.prox, list.map((a) => (contig[c].has(b.countries[a].id) ? 1 : Math.exp(-km(b.countries[a].geo.centroid, b.countries[c].geo.centroid) / 2500))));
+  net.first = cat(net.first, list.map(() => 0));
   list.forEach((a, k) => {
     const q = P0 + k;
     net.idx[a * n + c] = q; net.idx[c * n + a] = q; net.of[a].push(q); net.of[c].push(q);

@@ -138,10 +138,14 @@ function frame(): Frame {
     fr.detail = { c, day: st.day, fields: Object.fromEntries(FIELDS.map((k) => [k, st.f[k][c]])), history: { years: st.history.years, series }, pyramid: { f: cohort(0), m: cohort(1) },
       religion: Array.from(st.religion.subarray(c * st.nRel, (c + 1) * st.nRel)), diplomacy: diplomacyDetail(c),
       orgs: Array.from(st.orgMember.subarray(c * st.nOrg, (c + 1) * st.nOrg)),
+      refugees: { from: refugeesOf('o', 'h', c), living: refugeesOf('h', 'o', c) },
       groups: st.groups.flatMap((g, i) => (g.c === c ? [{ i, name: g.name, size: g.size, status: g.status, aut: g.aut }] : [])).sort((a, z) => z.size - a.size) };
   }
   return fr;
 }
+
+const refugeesOf = (here: 'o' | 'h', there: 'o' | 'h', c: number) =>
+  sim.st.refugees.flatMap((r) => (r[here] === c ? [{ c: r[there], n: r.n }] : [])).sort((x, y) => y.n - x.n);
 
 function guarded(fn: () => void) {
   try { fn(); } catch (e) { playing = false; post({ type: 'error', message: e instanceof Error ? e.message : String(e) }); }

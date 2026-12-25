@@ -31,6 +31,13 @@ export const DEFAULT_PARAMS = {
   /** Decay time (years) of each country's net migration rate toward zero. UN WPP likewise assumes long-run convergence
    *  of migration; stands in for a push/pull migration model (Phase 5). Assumption. */
   migrationYears: 25,
+  /** Refugees, fitted to UNHCR stocks and returns 1991-2024 with UCDP battle deaths. perDeath: people leaving per battle
+   *  death before saturation (20.6 on average with it); maxAbroad: share of a people that can be abroad (peaks: Afghanistan
+   *  34%, Syria 25%, Ukraine 14%); maxMonthly: Ukraine 2022 ≈ 1.4% a month; yearly return in war 5.5%, in peace 8%;
+   *  settle: naturalised or otherwise no longer refugees. Hosts: conditional logit on the stocks of 2000 and 2023
+   *  (74% in neighbouring countries; real: 73%); network: share that follows those already abroad (assumption). */
+  refugees: { perDeath: 25, maxAbroad: 0.35, maxMonthly: 0.015, returnWar: 0.055, returnPeace: 0.08, settle: 0.03,
+    pop: 0.65, income: 0.36, distance: 1.58, border: 2.04, network: 0.5 },
   /** Cap on net emigration per year as a share of population (assumption; guards against frozen extreme rates). */
   maxEmigration: 0.02,
   /** Relaxation time (years) of TFR and life expectancy toward the income-implied level (assumption). */
@@ -316,7 +323,10 @@ export const DEFAULT_PARAMS = {
       /** Wars need a quarrel: a grievance above motive, from an open dispute, a past conflict or a recent crisis. Only the
        *  largest militaries project force: countries without a land border fight only if one of them ranks among the top
        *  `projection` by military capital. */
-      projection: 15, motive: 0.3 },
+      projection: 15, motive: 0.3,
+      /** Who attacks: logit of first × (who started the pair's clashes of the past 45 years, −1..1) + stronger × ln(ratio of
+       *  military spending). Fit on the 74 deadly clashes that began in 1985-2014 (COW MID 4.03). */
+      first: 2.8, stronger: 0.19 },
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
      *  and tails by the ensemble test. */
     duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },
@@ -341,11 +351,11 @@ export const DEFAULT_PARAMS = {
      *  2022-23; magnitude assumption). Aid is shipped, so distance does not reduce it. */
     aid: { share: 0.03, min: 0.6 },
     /** Consequences per unit warLoad (≈ 3 for Ukraine 2023, ≈ 0.1 for a minor insurgency): annual destruction of
-     *  capital and productivity (Collier 1999: civil war costs ≈ 2% growth/yr; Ukraine 2022 −29% GDP), refugees per
-     *  battle death (UNHCR: Ukraine, Syria order 20-40), civilians killed per battle death (assumption 0.3), unrest. */
-    damage: { capital: 0.05, tfp: 0.01, refugeesPerDeath: 30, civiliansPerDeath: 0.3, unrest: 0.3,
-      /** caps: battle deaths ≤ 1% of the population a year; refugees ≤ 0.4% a month (Syria 2012-16 ≈ 0.5%). */
-      maxDeathShare: 0.01, maxRefugeeShare: 0.004,
+     *  capital and productivity (Collier 1999: civil war costs ≈ 2% growth/yr; Ukraine 2022 −29% GDP), civilians killed
+     *   per battle death (assumption 0.3), unrest. */
+    damage: { capital: 0.05, tfp: 0.01, civiliansPerDeath: 0.3, unrest: 0.3,
+      /** cap: battle deaths ≤ 1% of the population a year. */
+      maxDeathShare: 0.01,
       /** rebel-held territory costs the state output (domestic cycle, per year per share held) and legitimacy */
       rebelOutput: 0.1, rebelLegitimacy: 0.2 },
     /** Mobilisation: in wars between states, military spending moves toward 4% of GDP plus up to 25% for the country
