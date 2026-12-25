@@ -361,10 +361,10 @@ export const DEFAULT_PARAMS = {
      *  average over the next 25 years should match. projection: only this many of the largest militaries can fight a country
      *  without a shared border. motive: a grievance above this makes a distant country a quarrel for a great power. */
     interstate: { steady: 1.6, projection: 15, motive: 0.3 },
-    /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
-     *  and tails by the ensemble test. */
     /** An attacker does not talk before this many years. Assumption. */
     talks: 0.25,
+    /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
+     *  and tails by the ensemble test. */
     duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },
     /** Battle deaths per year: lognormal; persistent part drawn per war plus a monthly AR(1) deviation (stationary sd
      *  ≈ 0.9). UCDP BRD 1990-2023, summed per country-year for internal conflicts: median 325, 90th percentile 3,034

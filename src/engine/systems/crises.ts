@@ -16,7 +16,7 @@ import type { Params } from '../params';
 import { Rng } from '../rng';
 import type { Crisis, SimEvent, WorldState } from '../state';
 import type { TradeNet } from './trade';
-import { crisisHazards, pairOf, standoff, type PairNet } from './diplomacy';
+import { crisisHazards, crisisReasons, pairOf, reasons, standoff, sum, type PairNet } from './diplomacy';
 import { effMil, interstateFlags, projectors, reach, solveOffset, startWar, umbrella, type ConflictNet } from './conflict';
 
 const logistic = (x: number) => 1 / (1 + Math.exp(-x));
@@ -47,17 +47,20 @@ function weigh(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, v: View
   const sa = strength(a, b, back[0]), sb = strength(b, a, back[1]), win = sa / (sa + sb);
   const nuclear = Math.max(v.nuclear[a], back[0] < 0 ? 0 : v.nuclear[back[0]]) + Math.max(v.nuclear[b], back[1] < 0 ? 0 : v.nuclear[back[1]]);
   const restless = f.unrest[a] > f.unrest[b] ? a : b, unrest = f.unrest[restless], press = pressing(st, p, pn, q, a, b);
-  const danger = st.g.offWar + P.steps[level - 1] + P.contiguity * net.contig[a * n + b] + P.grievance * Math.log1p(st.pair.grievance[q]) + P.unrest * unrest
-    - P.claim * claim - P.nuclear * nuclear;
+  const push = [P.contiguity * net.contig[a * n + b], P.grievance * Math.log1p(st.pair.grievance[q]), P.unrest * unrest, -P.claim * claim, -P.nuclear * nuclear];
+  const retreat = (w: number, c: number) => [-P.power * (2 * w - 1), -P.firm * claim, -P.nuclearFirm * nuclear, -P.audience * f.demo[c]];
+  const danger = sum([st.g.offWar, P.steps[level - 1], ...push]);
   const side = (c: number, o: number, w: number, share: number): Chances => {
     // clashes need armies that can meet; a country already at war with another does not start a second war
     const can = level === 1 || (canReach(st, net, v, c, o) && (level < 3 || peace || !(v.fighting[c] || v.fighting[o])));
     const e = can ? share * Math.exp(danger) : 0, t = Math.exp(P.talk);
-    const y = Math.exp(P.yield - P.power * (2 * w - 1) - P.firm * claim - P.nuclearFirm * nuclear - P.audience * f.demo[c]);
-    const sum = 1 + e + t + y;
-    return { escalate: e / sum, talk: t / sum, yield: y / sum };
+    const y = Math.exp(sum([P.yield, ...retreat(w, c)]));
+    const all = 1 + e + t + y;
+    return { escalate: e / all, talk: t / all, yield: y / all };
   };
-  return { win, nuclear, unrest, restless, claim, press, A: side(a, b, win, press), B: side(b, a, 1 - win, 1 - press) };
+  return { win, nuclear, unrest, restless, claim, press, A: side(a, b, win, press), B: side(b, a, 1 - win, 1 - press),
+    whyEscalate: (c: number) => reasons(['border', 'grievance', 'unrest', 'claim', 'nuclear', 'push'], [...push, Math.log(2 * (c === a ? press : 1 - press))]),
+    whyYield: (c: number) => reasons(['weaker', 'claim', 'nuclear', 'audience'], retreat(c === a ? win : 1 - win, c)) };
 }
 
 const choose = (u: number, c: Chances): Choice => (u < c.escalate ? 'escalate' : (u -= c.escalate) < c.talk ? 'talk' : u - c.talk < c.yield ? 'yield' : 'hold');
@@ -80,15 +83,20 @@ export function warChance(st: WorldState, p: Params, net: ConflictNet, pn: PairN
   return out;
 }
 
-/** Chance of armed clashes with another country within a year, for every country: what generals plan for. */
-export function conflictRisk(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: ConflictNet, pn: PairNet): Float64Array {
+/** Chance of armed clashes with another country within a year, for every country, and with whom first of all (−1: nobody):
+ *  what generals plan for. */
+export interface Danger { risk: Float64Array; from: Int32Array }
+export function conflictRisk(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: ConflictNet, pn: PairNet): Danger {
   const v = lookAround(st, p, net), h = crisisHazards(st, b, p, trade, pn), calm = new Float64Array(st.n).fill(1), [words, armies] = p.crises.start;
+  const from = new Int32Array(st.n).fill(-1), most = new Float64Array(st.n);
   h.forEach((x, q) => {
     if (x < 1e-5) return;
     const [w1, w2, w3] = warChance(st, p, net, pn, { a: pn.i[q], b: pn.j[q], back: [-1, -1] }, v, true); // war is one step after clashes
-    if (w3 > 0) for (const c of [pn.i[q], pn.j[q]]) calm[c] *= 1 - x * ((words * w1 + armies * w2) / w3 + 1 - words - armies);
+    if (!(w3 > 0)) return;
+    const r = x * ((words * w1 + armies * w2) / w3 + 1 - words - armies);
+    for (const [c, o] of [[pn.i[q], pn.j[q]], [pn.j[q], pn.i[q]]]) { calm[c] *= 1 - r; if (r > most[c]) { most[c] = r; from[c] = o; } }
   });
-  return calm.map((x) => 1 - x);
+  return { risk: calm.map((x) => 1 - x), from };
 }
 
 export function initCrises(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: ConflictNet, pn: PairNet): void {
@@ -107,7 +115,7 @@ function relations(st: WorldState, q: number, grievance: number, trust: number) 
 /** The crisis becomes public, at the level k.level: k.a makes the threats. */
 function breakOut(st: WorldState, p: Params, pn: PairNet, k: Crisis): void {
   const q = pairOf(pn, st.n, k.a, k.b), { grievanceAdd, trustLoss } = p.diplomacy.crisis;
-  emit(st, { k: 'diplomatic_crisis', c: k.a, o: k.b, v: k.level, x: { id: k.id, trust: st.pair.trust[q], grievance: st.pair.grievance[q], unrest: Math.max(st.f.unrest[k.a], st.f.unrest[k.b]), claim: st.pair.claim[q], over: k.over } });
+  emit(st, { k: 'diplomatic_crisis', c: k.a, o: k.b, v: k.level, x: { id: k.id, trust: st.pair.trust[q], grievance: st.pair.grievance[q], unrest: Math.max(st.f.unrest[k.a], st.f.unrest[k.b]), claim: st.pair.claim[q], over: k.over, ...crisisReasons(st, p, pn, q) } });
   relations(st, q, grievanceAdd, -trustLoss);
   standBehind(st, p, pn, k, 0); standBehind(st, p, pn, k, 1);
 }
@@ -159,21 +167,23 @@ export function crisesMonthly(st: WorldState, p: Params, net: ConflictNet, pn: P
       const told = k.say[side] >= 0 ? CHOICES[k.say[side]] : c === st.g.player ? 'hold' : null;
       return told === null ? choose(u, chances) : told === 'escalate' && !chances.escalate ? 'hold' : told;
     };
-    const A = decide(0, k.a, uA, w.A), B = decide(1, k.b, uB, w.B);
+    const A = decide(0, k.a, uA, w.A), B = decide(1, k.b, uB, w.B), told = [k.a, k.b].map((c, i) => k.say[i] >= 0 || c === st.g.player);
     k.say = [-1, -1];
     const why = { id: k.id, win: w.win, claim: w.claim, nuclear: w.nuclear, unrest: w.unrest, unrestIn: w.restless, grievance: st.pair.grievance[q], months: k.months, level: k.level, over: k.over };
+    /** The reasons of the government that made the choice, or that it was told to. */
+    const because = (c: number, chance: number, own: Record<string, number>): Record<string, number> => (told[c === k.a ? 0 : 1] ? { told: 1 } : { chance, ...own });
     /** c, o: the winner and the loser, or both sides of a settlement (v: 1 given in, 2 settled, 3 faded) */
-    const end = (how: number, c: number, o: number) => { over.add(k); emit(st, { k: 'crisis_over', c, o, v: how, x: { ...why, win: c === k.a ? w.win : 1 - w.win } }); };
+    const end = (how: number, c: number, o: number, own = {}) => { over.add(k); emit(st, { k: 'crisis_over', c, o, v: how, x: { ...why, win: c === k.a ? w.win : 1 - w.win, ...own } }); };
     if (A === 'escalate' || B === 'escalate') {
-      const first = A === B ? uFirst < w.press : A === 'escalate', [c, o] = first ? [k.a, k.b] : [k.b, k.a], win = first ? w.win : 1 - w.win;
-      if (++k.level <= 3) { emit(st, { k: 'crisis_escalated', c, o, v: k.level, x: { ...why, win, chance: first ? w.A.escalate : w.B.escalate } }); continue; }
+      const first = A === B ? uFirst < w.press : A === 'escalate', [c, o] = first ? [k.a, k.b] : [k.b, k.a], win = first ? w.win : 1 - w.win, own = because(c, (first ? w.A : w.B).escalate, w.whyEscalate(c));
+      if (++k.level <= 3) { emit(st, { k: 'crisis_escalated', c, o, v: k.level, x: { ...why, win, ...own } }); continue; }
       over.add(k);
-      startWar(st, p, net, pn, c, o, k.back[first ? 1 : 0], rng, { ...why, win, chance: first ? w.A.escalate : w.B.escalate });
+      startWar(st, p, net, pn, c, o, k.back[first ? 1 : 0], rng, { ...why, win, ...own });
       v = lookAround(st, p, net);
     } else if ((A === 'yield') !== (B === 'yield')) {
       const [winner, loser] = B === 'yield' ? [k.a, k.b] : [k.b, k.a];
       cheer(winner, P.prestige); cheer(loser, -P.prestige);
-      end(1, winner, loser);
+      end(1, winner, loser, because(loser, (loser === k.a ? w.A : w.B).yield, w.whyYield(loser)));
     } else if (A !== 'hold' && B !== 'hold') {
       relations(st, q, -p.diplomacy.crisis.grievanceAdd / 2, p.diplomacy.crisis.trustLoss);
       end(2, k.a, k.b);
