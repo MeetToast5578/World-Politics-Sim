@@ -24,7 +24,7 @@ function pingKind(k: string): keyof typeof PING_COLORS {
   if (/^(war_|territory_|nuclear|civil_war_started|civil_war_escalated|regime_imposed|independence)/.test(k)) return 'war';
   if (/^(ceasefire|peace_deal|conflict_faded|civil_war_won|autonomy_won)/.test(k)) return 'peace';
   if (/^(coup|revolution|regime_overthrown|rebels_won|protests|government_collapse|autocratization)/.test(k)) return 'upheaval';
-  if (/^(election|democratization|elections_restored|alliance|sanctions|un_sanctions|diplomatic|org_)/.test(k)) return 'politics';
+  if (/^(election|democratization|elections_restored|alliance|sanctions|un_sanctions|diplomatic|crisis_|org_)/.test(k)) return 'politics';
   if (/^(recession|sovereign|oil|inflation|gdp_rank|debt)/.test(k)) return 'economy';
   return 'other';
 }
@@ -276,7 +276,7 @@ export function App() {
         <aside className="side" aria-label={frame.detail && selected !== null ? 'Country' : 'World'}>
           {frame.detail && selected !== null
             ? <CountryPanel key={selected} baseline={baseline} detail={frame.detail} events={events.current} name={name} weight={weight}
-                coupRisk={frame.metrics.coupRisk[selected]} wars={frame.wars} startDay={frame.startDay} onSelect={setSelected} onClose={() => setSelected(null)} />
+                coupRisk={frame.metrics.coupRisk[selected]} wars={frame.wars} crises={frame.crises} startDay={frame.startDay} onSelect={setSelected} onClose={() => setSelected(null)} />
             : <WorldPanel frame={frame} events={events.current} name={name} news={news} weight={weight} onSelect={setSelected} />}
         </aside>
       </main>

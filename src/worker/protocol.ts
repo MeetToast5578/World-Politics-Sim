@@ -44,6 +44,9 @@ export interface WarInfo {
   held: number[];  // provinces of loc held by the attacker
 }
 
+/** A crisis between two governments (see engine Crisis). */
+export interface CrisisInfo { id: number; a: number; b: number; level: number; start: number; over: number; back: [number, number]; danger: number /* chance that it ends in war */ }
+
 export interface Frame {
   type: 'frame';
   day: number;
@@ -55,6 +58,7 @@ export interface Frame {
   world: { pop: number; gdp: number; old: number; oil: number; events: number; years: number[]; popSeries: number[]; gdpSeries: number[] };
   blocLabels: string[]; // labels of multilateral defence treaties, index = metrics.bloc value
   wars: WarInfo[];
+  crises: CrisisInfo[];
   /** owner (country index) per province; sent only when it changed (null otherwise) */
   provinceOwner: number[] | null;
   ownerVersion: number;

@@ -30,6 +30,7 @@ import { buildPairs, initDiplomacy, diplomacyYearly, applyTradeEffects, baseline
 import { PAIR_FIELDS, type PairField } from './state';
 import { chronicleQuarterly, chronicleYearly } from './systems/chronicle';
 import { initRefugees, refugeesYearly } from './systems/refugees';
+import { initCrises, crisesMonthly } from './systems/crises';
 import { buildConflictNet, initConflict, conflictMonthly, conflictYearly, transferTerritory, type ConflictNet, type SecessionRequest } from './systems/conflict';
 import { extendBaseline, extendTrade, extendPairs, growState, type NewState } from './systems/secession';
 import { initOrganisations, organisationsYearly } from './systems/organisations';
@@ -81,7 +82,8 @@ export class Simulation {
     this.cnet = buildConflictNet(baseline);
     initLeaders(this.st, baseline, this.params);
     initEthnic(this.st, baseline, this.params);
-    initConflict(this.st, baseline, this.params, this.cnet, this.pairs);
+    initConflict(this.st, baseline, this.params, this.cnet);
+    initCrises(this.st, baseline, this.params, this.trade, this.cnet, this.pairs);
     initRefugees(this.st, baseline);
     chronicleYearly(this.st); // establishes milestone levels at t0 without emitting
     this.recordHistory();
@@ -113,6 +115,8 @@ export class Simulation {
   private boundary(day: number) {
     const { m } = civilFromDays(day);
     const st = this.st, p = this.params;
+    // trade follows trust at once (a loaded game recomputes it from trust, so it may never lag behind)
+    if (crisesMonthly(st, p, this.cnet, this.pairs)) applyTradeEffects(st, p, this.trade, this.pairs);
     for (const r of conflictMonthly(st, p, this.rngs.conflict, this.cnet, this.pairs)) this.secede(r);
     if ((m - 1) % 3 === 0) {
       economyQuarterly(st, p, this.rngs.economy, this.rngs.commodity, this.trade, (c, x) => st.events.push({ d: st.day, k: 'sovereign_default', c, v: x.debtRatio, x }));
@@ -131,8 +135,8 @@ export class Simulation {
       leadersYearly(st, p, this.rngs.leaders);
       ethnicYearly(st, this.baseline, p, this.rngs.ethnic);
       refugeesYearly(st, p);
-      conflictYearly(st, p, this.rngs.conflict, this.cnet, this.pairs);
-      applyTradeEffects(st, p, this.trade, this.pairs); // new wars cut trust between belligerents: trade follows at once
+      conflictYearly(st, p, this.rngs.conflict, this.cnet);
+      applyTradeEffects(st, p, this.trade, this.pairs);
       chronicleYearly(st);
       this.recordHistory();
     }

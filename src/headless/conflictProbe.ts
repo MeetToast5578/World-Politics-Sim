@@ -46,11 +46,9 @@ for (let s = 1; s <= seeds; s++) {
         outcomes[e.k] = (outcomes[e.k] ?? 0) + 1;
         const yrs = e.x?.years ?? NaN, wid = e.x?.id;
         // only wars that started in the simulation (no left-censoring); civil measured in calendar years spanned
-        const id = wid !== undefined && seen.has(wid) ? ([wid, seen.get(wid)!] as const) : undefined;
-        if (id && !startIds.has(id[0])) {
-          if (['war_won', 'ceasefire'].includes(e.k)) intDur.push(yrs);
-          else civDur.push(civilFromDays(e.d).y - civilFromDays(id[1].start).y + 1);
-        }
+        if (wid === undefined || startIds.has(wid)) continue;
+        if (['war_won', 'ceasefire'].includes(e.k)) intDur.push(yrs); // many begin and end within a year: not in `seen`
+        else if (seen.has(wid)) civDur.push(civilFromDays(e.d).y - civilFromDays(seen.get(wid)!.start).y + 1);
       }
     }
   }

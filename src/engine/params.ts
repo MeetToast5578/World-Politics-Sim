@@ -254,8 +254,9 @@ export const DEFAULT_PARAMS = {
      *  country the other side has promised to defend; grievance: of ln(1 + grievance); democracy: of the less democratic
      *  side's index. stepIn: chance that the strongest great power pledged to defend one side is drawn in
      *  (the USA was in 6 of the 22 crises Taiwan, South Korea, Japan, the Philippines and Turkey had with outsiders). reach:
-     *  nearness of a distant country to a great power (one of the `powers`) with a quarrel. */
-    crisis: { perYear: 3.75, reach: 0.5, near: 1.7, claim: 3.2, via: 1.8, grievance: 0.2, trust: 1, unrest: 1, democracy: 3.8, stepIn: 0.27, grievanceAdd: 0.4, trustLoss: 0.15 },
+     *  nearness of a distant country to a great power (one of the `powers`) with a quarrel. steady: the first year's rate as
+     *  a multiple of perYear, so that the average over the next 25 years matches (pairs at war or in a crisis have no new one). */
+    crisis: { perYear: 3.75, steady: 1.3, reach: 0.5, near: 1.7, claim: 3.2, via: 1.8, grievance: 0.2, trust: 1, unrest: 1, democracy: 3.8, stepIn: 0.27, grievanceAdd: 0.4, trustLoss: 0.15 },
     /** Sanctions: new directed episodes per year (assumption, order of magnitude of the Global Sanctions Data Base,
      *  which counts a multilateral package once; here every sender counts); lifting ≈ 12%/yr at neutral trust;
      *  trade cut 60% for comprehensive measures (EU-Russia trade fell ~60% in 2021-23); productivity cost up to
@@ -303,6 +304,23 @@ export const DEFAULT_PARAMS = {
     opecJoin: 0.08, opecLeave: 0.02,
   },
 
+  // --- crises (systems/crises.ts) ---
+  /** What governments do in a crisis. start, steps, contiguity … firm, nuclearFirm and fade are a maximum-likelihood fit of
+   *  this month-by-month model to the 201 pairs of countries in the 112 crises of 1990-2021 whose countries the model
+   *  knows (International Crisis Behavior project 14): how violent each became, how it ended and how long it took.
+   *  start: shares that break out as threats, with armies moving, with clashes. steps: log-odds of the first two steps
+   *  over the last. Escalation: contiguity, ln(1 + grievance), unrest; against it a claim, and nuclear weapons (1 per
+   *  side with its own, half for a promise of protection). first, stronger: which side escalates: whoever started the
+   *  pair's clashes of the past 45 years (−1..1), and ln(ratio of military capital), fit on the 74 deadly clashes that began
+   *  in 1985-2014 (COW MID 4.03).
+   *  Giving in: firm (of a claim) and nuclearFirm: few give in over old claims or between nuclear powers. power: of the
+   *  side's share of the combined strength (−1..1): since 1990 the clearly stronger governments won 30% of their crises and
+   *  lost 1%, the weaker won 10% and lost 12%. audience: democracies lose a third fewer (851 governments since 1946).
+   *  talk: nothing known about a pair told settlements from stalemates, so it is the same for all.
+   *  prestige: approval won or lost with the crisis (assumption). */
+  crises: { start: [0.5, 0.18, 0.32], steps: [0.85, 1.37, 0], contiguity: 0.72, grievance: 0.82, unrest: 1.59, claim: 1.05, nuclear: 0.26, first: 2.8, stronger: 0.19,
+    talk: -0.9, yield: -3.28, power: 1.2, firm: 0.86, nuclearFirm: 0.49, audience: 0.4, fade: 0.073, prestige: 0.04 },
+
   // --- armed conflict (systems/conflict.ts) ---
   // Onset rates and duration / deaths distributions are targets from UCDP (data build); weights are assumptions
   // informed by the quantitative conflict literature cited per line.
@@ -317,22 +335,11 @@ export const DEFAULT_PARAMS = {
       // group that lost power within downgradedYears; territorial: P(war over territory) with / without an excluded
       // group that has a homeland (UCDP 1990-2023: about half of civil conflicts are over territory)
       powerless: 1.0, discriminated: 2.5, downgraded: 1.0, downgradedYears: 10, territorial: [0.65, 0.3] },
-    /** Interstate onset (pair-year logit): contiguity, ln(1 + grievance), distrust, democracy of the less democratic side
-     *  and unrest from a Poisson fit of the 65 deadly clashes between states of 2001-2014 (COW MID 4.03) on what the
-     *  model knows about each pair in 2000. Being equally strong had no effect there. Shared alliance and nuclear
-     *  deterrence are assumptions (Bremer 1992, Russett & Oneal 2001): they stop wars more than clashes. Saturates at max
-     *  per pair-year: even enduring rivalries (India-Pakistan) fight a few times per half-century. steady: the first year's
-     *  rate, with the countries now at war counted as if at peace, as a multiple of UCDP's rate up to the start: the start
-     *  is tenser than what follows, and the average over the next 25 years should match (measured with 1.5: 0.87 of it
-     *  from 2000, 0.83 from 2010, 0.90 from 2026). */
-    interstate: { max: 0.08, steady: 1.7, contiguity: 3, democracy: 2.6, grievance: 1.3, distrust: 0.35, alliance: 1.2, nuclear: 2.5, unrest: 2.3,
-      /** Wars need a quarrel: a grievance above motive, from an open dispute, a past conflict or a recent crisis. Only the
-       *  largest militaries project force: countries without a land border fight only if one of them ranks among the top
-       *  `projection` by military capital. */
-      projection: 15, motive: 0.3,
-      /** Who attacks: logit of first × (who started the pair's clashes of the past 45 years, −1..1) + stronger × ln(ratio of
-       *  military spending). Fit on the 74 deadly clashes that began in 1985-2014 (COW MID 4.03). */
-      first: 2.8, stronger: 0.19 },
+    /** Wars between states grow out of crises (`crises` below). steady: the first year's rate, with the countries now at war
+     *  counted as if at peace, as a multiple of UCDP's rate up to the start: the start is tenser than what follows, and the
+     *  average over the next 25 years should match. projection: only this many of the largest militaries can fight a country
+     *  without a shared border. motive: a grievance above this makes a distant country a quarrel for a great power. */
+    interstate: { steady: 1.6, projection: 15, motive: 0.3 },
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
      *  and tails by the ensemble test. */
     duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },
@@ -367,12 +374,15 @@ export const DEFAULT_PARAMS = {
       rebelOutput: 0.1, rebelLegitimacy: 0.2 },
     /** Mobilisation: in wars between states, military spending moves toward 4% of GDP plus up to 25% for the country
      *  fought over (Ukraine 2023 ≈ 37%, Russia ≈ 6%); a full civil war adds up to 8% (Sri Lanka spent 5-6% in its war,
-     *  Angola 17% in 1999); it relaxes back to the peacetime level after (≈ 5 years). */
-    mobilise: { base: 0.04, home: 0.25, civil: 0.08, years: 1, demobYears: 5 },
+     *  Angola 17% in 1999); it relaxes back to the peacetime level after (≈ 5 years). crisis: a crisis in which armies move
+     *  costs 0.4% of GDP a year (India's mobilisation of 2001-02; order of magnitude). */
+    mobilise: { crisis: 0.004, base: 0.04, home: 0.25, civil: 0.08, years: 1, demobYears: 5 },
     /** Allies: a defence-treaty partner joins the defender with probability join·(1 + trust)/2 × reach, halved for
      *  multilateral treaties. Leeds et al. (2000) find commitments honoured ≈ 75% of the time when formally invoked,
      *  but invocations are rare: since 1990 almost no UCDP interstate conflict had states joining as belligerents. */
-    allies: { join: 0.2, attackerJoin: 0.05, multilateral: 0.3, grievance: 1.5 },
+    allies: { join: 0.2, attackerJoin: 0.05, multilateral: 0.3, grievance: 1.5,
+      /** a great power that already stood behind the country attacked joins with probability backer·(1 + trust)/2 (the 75%) */
+      backer: 0.75 },
     /** Outcome thresholds: a side wins outright when the score passes ±victory; otherwise a peace agreement with
      *  probability peace (civil; Kreutz 2010: of civil conflict terminations ≈ 16% victories, ≈ 18% peace
      *  agreements, ≈ 17% ceasefires, ≈ 46% low activity). */

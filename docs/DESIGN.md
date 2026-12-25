@@ -324,7 +324,7 @@ country panel shows the decomposition of every relationship's trust (the "why di
 
 | Decision | Drivers | Base rate | Simulated (2024-46) |
 |---|---|---|---|
-| Diplomatic crisis | neighbours, or a great power with a quarrel or a promise to defend; open dispute, distrust, unrest, no democracy; the protector is drawn into 27% (see below) | 3.75/yr (ICB 14, 1990-2021) | ≈ 3.6/yr |
+| Diplomatic crisis | neighbours, or a great power with a quarrel or a promise to defend; open dispute, distrust, unrest, no democracy; a protector stands behind one side in 27% (see below) | 3.75/yr (ICB 14, 1990-2021) | ≈ 3.5/yr |
 | Sanctions | need a trigger (coup, democratic crackdown, threat to the sender, serious conflict history); larger sender, distrust, allies already sanctioning (coalitions); deterred by trade at stake | 20 directed/yr (assumption, GSDB inaccessible) | ≈ 18/yr imposed, 16 lifted |
 | UN sanctions | country-level status; lifted collectively, faster after democratisation | — | — |
 | Join a treaty | open to the applicant by the treaty's own rules (NATO: European states; ECOWAS, African Union and EU pacts: members of that organisation), no foreign army on its soil; trust in members, protection against the main threat, proximity; no member may distrust it (unanimity) | 4% a year per country that may join (NATO 2000-18: 10 of 19; African Union pact 2005-18: 21 of 55) | ≈ 0.5/yr |
@@ -335,18 +335,53 @@ country panel shows the decomposition of every relationship's trust (the "why di
 (12 largest militaries) can clash anywhere it has a quarrel, has promised to defend a country the other side has a dispute
 with (USA-China over Taiwan), or arms a country the other side is fighting (USA-Russia over Ukraine). The weights are a
 Poisson fit of the 128 crises that the 2000 and 2010 starts see up to 2021 (79 + 49, years overlap). Fitted on 2001-10
-alone, the 40 pairs called riskiest have 65% of the crises of 2011-21; with the drivers used before, 35%. Crises per year in 18 worlds × 30
-years, against ICB 1990-2021:
+alone, the 40 pairs called riskiest have 65% of the crises of 2011-21; with the drivers used before, 35%. Crises per year in 24 worlds × 25
+years, against ICB 1990-2021 (counting those in which one of the two stands behind another country):
 
 | Pair | Model | ICB | Pair | Model | ICB |
 |---|---|---|---|---|---|
-| China-Taiwan | 0.05 | 0.09 | N. Korea-S. Korea | 0.19 | 0.28 |
-| USA-China | 0.05 | 0.03 | USA-N. Korea | 0.15 | 0.19 |
-| USA-Russia | 0.02 | 0.13 | India-Pakistan | 0.11 | 0.28 |
-| USA-Iran | 0.02 | 0.13 | Iran-Israel | 0.08 | 0.13 |
+| China-Taiwan | 0.07 | 0.09 | N. Korea-S. Korea | 0.22 | 0.28 |
+| USA-China | 0.07 | 0.03 | USA-N. Korea | 0.19 | 0.19 |
+| USA-Russia | 0.01 | 0.13 | India-Pakistan | 0.16 | 0.28 |
+| USA-Iran | 0.03 | 0.13 | Iran-Israel | 0.12 | 0.13 |
 
-The total fits, but it is spread over too many pairs: the worst real rivals still clash about half as often as they should, and
-USA-Russia and USA-Iran far less. The dispute list was written with hindsight, so its weight in the fit is probably somewhat too high.
+USA-Russia and USA-Iran still have far too few. The dispute list was written with hindsight, so its weight in the fit is
+probably somewhat too high.
+
+**What governments make of a crisis** (`systems/crises.ts`). The yearly draw only decides that two countries will have a
+crisis and in which month. From then on it stands at one of three levels (threats, armies on the move, clashes) and both
+governments choose every month: *escalate* one level (from clashes, that is war), *talk*, *give in* or *hold firm*. When
+both talk they settle; when one gives in the other wins; when neither moves the crisis may fade away. The four choices
+are a softmax:
+
+```
+escalate   c + steps[level] + 0.72 [contiguous] + 0.82 ln(1 + grievance) + 1.59 max unrest − 1.05 claim
+             − 0.26 nuclear sides, split between the two by who started their past clashes (2.8) and ln(strength) (0.19).
+             Clashes and war need a common border or one of the 15 largest militaries, and nobody starts a second war
+give in    −3.28 − 1.2 (2 · own share of the combined strength − 1) − 0.86 claim − 0.49 nuclear sides − 0.4 democracy
+talk −0.9, hold 0; fading away: 7.3% a month in which nobody moves
+```
+
+The weights are a maximum-likelihood fit of exactly this month-by-month model to the 201 pairs of countries in ICB's crises
+since 1990: how violent each became, how it ended and how long it took. Power and democracy come from the outcomes of
+individual governments, who escalates first from COW MID. c is solved at t0 so that as many crises become wars as UCDP
+counts new wars between states (0.82 a year × 1.6, because the start is tenser than what follows). A great power that has
+promised to defend one side stands behind it in 27% of crises: its army counts in the balance, its nuclear weapons
+restrain both, and it may join the war. A crisis costs trust and leaves a grievance, half of which a settlement removes;
+moving armies costs 0.4% of GDP a year; winning or giving in moves approval by 4 points. Every step stores the balance of
+strength, the unrest and the chance the government gave it, which is what the news shows as the reason.
+
+| 24 worlds × 25 years | Model | ICB 1990-2021 |
+|---|---|---|
+| crises a year | 3.5 | 3.75 |
+| no violence / clashes / war | 46 / 31 / 23% | 37 / 35 / 28% (serious clashes or war; by UCDP's threshold 22%) |
+| ends without war: one side wins / settled / fades | 16 / 48 / 36% | 20 / 44 / 36% |
+| the stronger side wins, when one does | 82% | clearly stronger: almost always |
+| length in days, q25/q50/q75/q90 | 61/121/210/334 | 20/87/219/412 |
+| wars in 600 years: China-Taiwan, Iran-Israel, Iran-Iraq, N.-S. Korea | 1, 2, 15, 38 | |
+
+What it still gets wrong: crises move once a month, so none lasts a few days; and the two Koreas come to blows about once
+in 16 years, more often than since 1990.
 
 **Findings and limits.** The 2001-2018 alliance base rates include post-Cold-War enlargement waves and post-Soviet
 realignments. Today's data offer few candidates that meet the conditions, so the calibrated hazards cannot reach those
@@ -399,18 +434,12 @@ onset      civil, per country-year (Fearon & Laitin 2003; Hegre & Sambanis 2006)
              p = 0.5 · logistic(c + 0.4 ln(pop/10M) − 0.9 ln(GDP pc PPP/5000) + 0.6 [electoral autocracy]
                  − 1.0 [liberal democracy] + 3 (unrest − 0.3) + 0.8 polarisation + 4 (youth share − 0.3)
                  + 1.5 conflict memory + 0.5 [a neighbour at war])
-           interstate, per pair-year on the diplomatic pair list, only pairs with a quarrel (grievance > 0.3) that are
-           land neighbours or include one of the 15 largest militaries, only countries not already in an interstate war:
-             p = 0.08 · logistic(c + 3 [contiguous] + 1.3 ln(1 + grievance) − 0.35 trust − 2.6 min democracy
-                 − 1.2 [allies] − 2.5 nuclear umbrella + 2.3 max unrest)
-           weights from a Poisson fit of the 65 deadly clashes of 2001-2014 (COW MID 4.03); parity had no effect and was
-           dropped; allies and nuclear weapons are assumptions (Bremer 1992; Russett & Oneal 2001).
-           c is solved at t0 so the expected world rate equals UCDP's 1990-2025 rate (civil 4.2 country onsets a year,
-           interstate 0.82 × 1.7, because the start is tenser than the 30 years after it; countries already at war count,
-           since most of them are free again within a few years). The attacker is the side with more usable force, discounted by democracy. Conflict memory
-           starts from the last year of internal conflict (UCDP) and decays over 10 years.
+           interstate: only out of a crisis whose clashes go one step too far (§3.5)
+           c is solved at t0 so the expected world rate equals UCDP's 1990-2025 rate (4.2 country onsets a year).
+           Conflict memory starts from the last year of internal conflict (UCDP) and decays over 10 years.
 allies     defence-treaty partners of the defender join with probability 0.2 · (1 + trust)/2 · reach (× 0.3 for
-           multilateral treaties); of the attacker 0.05 ·…; members of a treaty with both sides stay out
+           multilateral treaties); of the attacker 0.05 ·…; members of a treaty with both sides stay out; a great power
+           that already stood behind the defender in the crisis joins with probability 0.75 · (1 + trust)/2
 fighting   monthly. Strength = military capital (floor: 1% of GDP accumulated) × reach (1 if contiguous, else
            1/(1 + km/2000)); defenders ×1.5 at home; a government ×(0.5 + legitimacy), rebels 0.6 × the state's
            capital × (0.5 + unrest); military aid from non-belligerents with trust(m, side) − trust(m, enemy) > 0.6
@@ -453,13 +482,13 @@ data build, UCDP 1990-2025):
 
 | Measure | Model | UCDP |
 |---|---|---|
-| civil conflict onsets per year (country level) | 4.90 | 4.2 |
-| countries with a civil conflict (average) | 33.8 | 29.2 |
-| civil spell length in calendar years, q25/q50/q75/q90 (wars started in the simulation) | 1/2/4/6 | 1/2/4/7 |
-| interstate onsets per year | 0.93 | 0.82 |
-| interstate duration in years, q25/q50/q75/q90 | 0.16/0.33/0.75/1.42 | 0.01/0.44/1.38/6.89 |
-| battle deaths per year (mean; median 51,000) | 65,200 | 69,400 |
-| civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 55 / 22 / 14 / 4% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
+| civil conflict onsets per year (country level) | 5.00 | 4.2 |
+| countries with a civil conflict (average) | 35.0 | 29.2 |
+| civil spell length in calendar years, q25/q50/q75/q90 (wars started in the simulation) | 1/2/4/7 | 1/2/4/7 |
+| interstate onsets per year | 0.80 | 0.82 |
+| interstate duration in years, q25/q50/q75/q90 | 0.08/0.33/0.75/1.50 | 0.01/0.44/1.38/6.89 |
+| battle deaths per year (mean; median 46,000) | 74,700 | 69,400 |
+| civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 45 / 26 / 18 / 7% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
 
 Over 50 years both onset rates fall because incomes rise and old grievances
 fade; this is the model's mechanism, not a target. Extrapolated for centuries it ends in a world without armed
@@ -481,8 +510,7 @@ state output (0.1 × share a year on the cycle) and legitimacy.
 **Limitations.** Province populations are fixed weights from the start (people moved with a province are the
 province's share of the country's population at the time); land contiguity between existing countries is not updated
 after annexations; one civil conflict per country stands for all of UCDP's dyads there; non-state and one-sided
-violence (UCDP's other datasets) are not modelled. Every war needs a quarrel; a simulated diplomatic crisis can still create one
-with no historical analogue.
+violence (UCDP's other datasets) are not modelled. A country fights one war with another state at a time.
 
 ### 3.7 Technology, environment, society [design, Phase 5]
 
@@ -620,14 +648,14 @@ The clock is an integer day (days since 1970-01-01, proleptic Gregorian; no `Dat
 from calendar boundary to boundary:
 
 ```
-1st of every month           conflict.monthly (fighting, casualties, refugees, war damage, mobilisation, endings)
+1st of every month           crises.monthly (governments escalate, talk, give in; wars start) → conflict.monthly (fighting, casualties, refugees, war damage, mobilisation, endings)
 1 Jan / Apr / Jul / Oct      economy.quarterly (oil price → TFP → domestic cycles → gaps → output, prices, debt)
                              → politics.quarterly (approval → legitimacy → unrest → elections → coups → uprisings
                                → regime categories) → chronicle.quarterly
 every 1 Jan                  demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly → poverty.yearly → finance.yearly
                              → religion.yearly (secularisation, indices) → diplomacy.yearly (UN position →
-                               trust → crises, sanctions, alliances → trade multipliers, sanction costs)
-                             → leaders.yearly (deaths, handovers) → ethnic.yearly (inclusion, exclusion) → conflict.yearly (onsets of civil and interstate wars, allies joining)
+                               trust → which pairs get a crisis, sanctions, alliances → trade multipliers, sanction costs)
+                             → leaders.yearly (deaths, handovers) → ethnic.yearly (inclusion, exclusion) → conflict.yearly (civil-war onsets)
                              → chronicle.yearly → history.record
 ```
 

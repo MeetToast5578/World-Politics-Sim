@@ -48,6 +48,10 @@ describe('baseline', () => {
     const imputed = b.countries.filter((c) => c.fields.tfr?.s === 'IMPUTED');
     expect(new Set(imputed.map((c) => c.fields.pop!.v)).size).toBe(imputed.length);
   });
+  it('a territory that shares its data code with the country that owns it is not counted twice', () => {
+    const pop = b.countries.find((c) => c.id === 'AUS')!.fields.pop!.v; // the Ashmore and Cartier Islands are 'AUS' too
+    expect(pop).toBeGreaterThan(26e6); expect(pop).toBeLessThan(30e6);
+  });
   it('Taiwan and countries without an army have figures of their own, and every source is documented', () => {
     const f = (id: string) => b.countries.find((c) => c.id === id)!.fields;
     expect(Object.entries(f('TWN')).filter(([, o]) => o!.s === 'IMPUTED').map(([k]) => k)).toEqual(['unIdeal']); // no seat in the UN

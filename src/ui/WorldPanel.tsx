@@ -4,6 +4,7 @@ import type { SimEvent } from '../engine/state';
 import { civilFromDays } from '../engine/calendar';
 import { LineChart } from './LineChart';
 import { WarList } from './WarList';
+import { CrisisList } from './CrisisList';
 import { NewsList } from './NewsList';
 import type { NewsContext } from '../engine/describe';
 import { fmtNum, fmtPct, fmtUsd } from './format';
@@ -31,6 +32,8 @@ export function WorldPanel({ frame, events, name, news, weight, onSelect }: Prop
       </div>
       <h3>Wars and armed conflicts</h3>
       <WarList wars={frame.wars} name={name} onSelect={onSelect} startDay={frame.startDay} limit={6} />
+      <h3>Crises that could become wars</h3>
+      <CrisisList crises={frame.crises} name={name} onSelect={onSelect} />
       <h3>Largest economies</h3>
       <ol className="ranking">
         {top.map((c) => (

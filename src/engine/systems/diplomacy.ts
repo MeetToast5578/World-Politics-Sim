@@ -9,7 +9,8 @@
 //   threat     i's perception of j = proximity × j's share of their combined military capital × (1 − trust)/2
 // Decisions, each a saturating hazard whose constant is solved at t0 to the observed base rate:
 //   crises     between threatening, distrustful pairs that are near each other, or where a great power has a quarrel or has
-//              promised to defend a country the other side has a quarrel with (target: ICB rate)
+//              promised to defend a country the other side has a quarrel with (target: ICB rate). Here only whether one
+//              breaks out during the year: what the two governments make of it is in systems/crises.ts
 //   sanctions  directed; driven by threat, grievance, the target's recent coups (democratic senders), allies already
 //              sanctioning (coalitions), relative size; deterred by trade dependence and trust. Lifted at a rate
 //              rising with trust. Effects: bilateral trade cut, productivity loss for the target, grievance.
@@ -23,8 +24,9 @@
 // Every decision event stores the inputs of its utility, which the UI shows as the reason.
 import type { Baseline } from '../types';
 import type { Params } from '../params';
-import type { Rng } from '../rng';
+import { Rng } from '../rng';
 import { defenders, type WorldState, type SimEvent, type Treaty } from '../state';
+import { addMonths } from '../calendar';
 import { contiguity, worldGdp, exportShare, type TradeNet } from './trade';
 import { sharedOrgs } from './organisations';
 
@@ -180,11 +182,16 @@ export function initDiplomacy(st: WorldState, b: Baseline, p: Params, trade: Tra
   applyTradeEffects(st, p, trade, net);
   // hazard constants: world totals at baseline = observed base rates
   const P = p.diplomacy, z = scores(st, b, p, trade, net, W, ally);
-  st.g.offCrisis = solveOffset(z.crisis, 1, P.crisis.perYear);
+  st.g.offCrisis = solveOffset(z.crisis, 1, P.crisis.steady * P.crisis.perYear);
   st.g.offSanction = solveOffset(z.sanction, P.sanctions.max, P.sanctions.perYear);
   st.g.offJoin = solveOffset(z.join, P.alliances.max, P.alliances.accession * z.join.filter(Number.isFinite).length);
   st.g.offLeave = solveOffset(z.leave, P.alliances.max, b.meta.baseRates.alliances.exitsPerYear);
   st.g.offPact = solveOffset(z.pact, P.alliances.max, b.meta.baseRates.alliances.newTreatiesPerYear);
+}
+
+/** Yearly chance of a crisis per pair. */
+export function crisisHazards(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: PairNet): number[] {
+  return scores(st, b, p, trade, net, worldGdp(st.f.gdp), allyFlags(st, net)).crisis.map((z) => logistic(z + st.g.offCrisis));
 }
 
 /** Recompute the political trade multipliers from sanctions and trust (also called after load). */
@@ -338,25 +345,20 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
   // 2. decisions: scores are computed once from the state at the start of the step (order independence);
   //    every candidate always consumes one random number
   const z = scores(st, b, p, trade, net, W, ally);
+  const busy = new Set(st.crises.map((k) => pairOf(net, n, k.a, k.b)));
+  for (const w of st.wars) if (w.kind === 'interstate') for (const x of w.a) for (const y of w.b) busy.add(pairOf(net, n, x, y));
   let iC = 0, iS = 0, iP = 0;
   for (let q = 0; q < net.i.length; q++) {
     const a = net.i[q], c = net.j[q];
     const uC = rng.next(), uS1 = rng.next(), uS2 = rng.next(), uL1 = rng.next(), uL2 = rng.next(), uP = rng.next(), uD = rng.next();
     const tr = st.pair.trust[q], claim = st.pair.claim[q];
     const why = () => ({ trust: tr, grievance: st.pair.grievance[q], threatAB: threatOf(st, net, q, a, c), threatBA: threatOf(st, net, q, c, a) });
-    // crises
-    const hC = logistic(z.crisis[iC++] + st.g.offCrisis);
+    // crises: one at a time, and none between countries at war with each other. Given a crisis, uC / hC is a fresh uniform number
+    const hC = busy.has(q) ? 0 : logistic(z.crisis[iC] + st.g.offCrisis); iC++;
     if (uC < hC) {
-      emit(st, { k: 'diplomatic_crisis', c: a, o: c, x: { ...why(), unrest: Math.max(f.unrest[a], f.unrest[c]), claim, over: claim > 0 ? -1 : z.over[q] } });
-      const sour = (k: number) => { st.pair.grievance[k] += P.crisis.grievanceAdd; st.pair.trust[k] = Math.max(-1, st.pair.trust[k] - P.crisis.trustLoss); };
-      sour(q);
-      // the strongest great power pledged to defend one side may step in (given a crisis, uC / hC is a fresh uniform number)
-      if (uC < hC * P.crisis.stepIn) for (const [x, enemy] of [[a, c], [c, a]]) {
-        const d = protector(st, net, ally, z.power, x, enemy), qd = d < 0 ? -1 : pairOf(net, n, d, enemy);
-        if (qd < 0) continue;
-        emit(st, { k: 'diplomatic_crisis', c: d, o: enemy, x: { trust: st.pair.trust[qd], grievance: st.pair.grievance[qd], claim: 0, over: x, stepIn: 1 } });
-        sour(qd);
-      }
+      // the strongest great power pledged to defend one side may stand behind it
+      const behind = (x: number, enemy: number) => (uC < hC * P.crisis.stepIn ? protector(st, net, ally, z.power, x, enemy) : -1), seed = (uC * 4294967296) >>> 0;
+      st.crises.push({ id: st.g.crisisSeq++, a, b: c, start: addMonths(st.day, new Rng(seed).int(12)), level: 0, months: 0, over: claim > 0 ? -1 : z.over[q], back: [behind(a, c), behind(c, a)], seed });
     } else if (claim > 0 && uD < P.disputes.settle * (1 + tr) * (1 - claim)) {
       st.pair.claim[q] = 0;
       emit(st, { k: 'dispute_settled', c: a, o: c, v: claim, x: { trust: tr } });
