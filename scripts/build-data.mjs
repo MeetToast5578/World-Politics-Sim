@@ -150,12 +150,13 @@ const IMF = {
   govDebt: ['IMF', 'GGXWDG_NGDP', 'gavg'],
   govRevenue: ['IMF', 'GGR_G01_GDP_PT', 'gavg'],
   govBalance: ['IMF', 'GGXCNL_NGDP', 'gavg'],
+  govPrimary: ['IMF', 'GGXONLB_G01_GDP_PT', 'gavg'], // before interest
 };
 // Fields where a missing value is better left missing than imputed (shown as "no data").
 // milexShare: missing mostly means "no armed forces" (Iceland-type) or "no reliable data" (e.g. North Korea); neither is a regional median.
 // Resource rents: missing almost always means no extraction (small islands, city states); a regional median would invent oil.
 // gdpReal is only a backtest target.
-const NO_IMPUTE = new Set(['armedForces', 'netMigration', 'milexShare', 'oilRents', 'gasRents', 'coalRents', 'mineralRents', 'gdpReal']);
+const NO_IMPUTE = new Set(['govPrimary', 'armedForces', 'netMigration', 'milexShare', 'oilRents', 'gasRents', 'coalRents', 'mineralRents', 'gdpReal']);
 
 // --- V-Dem via Our World in Data (ISO codes; a few OWID-specific codes) ----------------
 const OWID_CODE = { OWID_KOS: 'XKX', OWID_SML: 'SOL' };

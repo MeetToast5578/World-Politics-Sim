@@ -78,6 +78,7 @@ estimate / imputed / missing.
 | `govDebt` | IMF `GGXWDG_NGDP` | 189 | 0 | 0 | 11 | 0 |
 | `govRevenue` | IMF `GGR_G01_GDP_PT` | 190 | 0 | 0 | 10 | 0 |
 | `govBalance` | IMF `GGXCNL_NGDP` | 192 | 0 | 0 | 8 | 0 |
+| `govPrimary` | IMF `GGXONLB_G01_GDP_PT` (balance before interest) | 183 | 0 | 0 | 0 | 17 |
 | `growthSd` | WDI `NY.GDP.MKTP.KD.ZG (sd 2000-2019)` | 192 | 2 | 0 | 6 | 0 |
 | `schoolYears` | HDR `mys` (mean years of schooling, 25+) | 192 | 1 | 0 | 7 | 0 |
 | `schoolTrend` | HDR `mys`, change per year over the previous ten years | 191 | 1 | 0 | 8 | 0 |

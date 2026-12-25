@@ -25,7 +25,7 @@ import type { Rng } from '../rng';
 import type { WorldState, SimEvent } from '../state';
 import { cohortIndex } from '../state';
 import { gdpPppPc } from './demography';
-import { slumpFactor } from './economy';
+import { slumpFactor, taxPlan } from './economy';
 import { holdElection, seizePower } from './parties';
 import type { TradeNet } from './trade';
 
@@ -148,7 +148,7 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
     f.cycle[c] -= P.instabilityCost * Math.max(0, f.unrest[c] - f.unrest0[c]) * DT;
 
     // fiscal orientation of the government drifts government size
-    f.revShare[c] += (f.rev0[c] * (1 + P.ideologyFiscal * f.ideology[c]) - f.revShare[c]) * rr;
+    f.revShare[c] += (taxPlan(st, p, c) - f.revShare[c]) * rr;
 
     // democracy: diffusion from partners, small drift, and occasional episodes of regime change (contested
     // elections, executive aggrandisement, crackdowns, openings): V-Dem yearly changes are fat-tailed

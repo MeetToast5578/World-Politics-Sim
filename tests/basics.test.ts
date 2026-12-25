@@ -109,9 +109,9 @@ describe('invariants', () => {
       const Y = f.gdp[c], d = before.f.debt[c] / Y;
       if (before.f.debt[c] === 0) continue;
       const interest = interestRate(p, d, before.f.debtRatio0[c]) * before.f.debt[c];
-      if (interest / (f.revShare[c] * Y) > p.defaultBurden) continue; // restructured this quarter
+      if (f.shutOut[c] > 0) continue; // restructured this quarter
       const surprise = p.inflation.phillips * 100 * f.gap[c] + p.oil.cpiWeight * sim.st.g.oilDln * 400;
-      const expected = before.f.debt[c] * Math.exp((-surprise / 100) * 0.25) + ((f.civShare[c] + f.milexShare[c] - f.revShare[c]) * Y + interest) * 0.25;
+      const expected = before.f.debt[c] * Math.exp((-surprise / 100) * 0.25) + ((f.civShare[c] * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + p.budget.offBudget) * Y + interest) * 0.25;
       if (expected <= 0) continue;
       expect(f.debt[c]).toBeCloseTo(expected, 3);
       checked++;

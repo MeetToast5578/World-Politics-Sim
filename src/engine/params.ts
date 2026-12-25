@@ -156,17 +156,18 @@ export const DEFAULT_PARAMS = {
   okun: 0.4,
 
   // --- public finance ---
-  /** Real interest rate on public debt (assumption). */
-  realRate: 0.015,
-  /** Extra interest per unit of debt/GDP above 0.6 (risk premium; assumption). */
-  riskPremium: 0.03,
-  /** Default when interest / revenue exceeds this. Order of magnitude of IMF-World Bank LIC-DSF debt-service-to-revenue
-   *  thresholds (14-23%) plus margin for market-access countries. Assumption. */
-  defaultBurden: 0.3,
-  /** Share of debt written off in a restructuring. Cruces & Trebesch (2013) average haircut ~37%. */
-  defaultHaircut: 0.37,
-  /** Immediate output loss from default (log points). Literature range ~2-5% (Borensztein & Panizza 2009). */
-  defaultOutputLoss: 0.03,
+  /** Real interest rate on public debt: interest paid / debt − inflation, median of 151 countries 1995-2024 (IMF). */
+  realRate: 0.008,
+  /** Extra interest per unit of debt/GDP above 0.6: 2 basis points per percentage point (Neveu & Schafer 2024, used by the
+   *  US Congressional Budget Office; Plante, Richter & Zubairy 2025 find 3). */
+  riskPremium: 0.02,
+  /** Sovereign default. burden: share of revenue taken by (real) interest above which a government stops paying, and what
+   *  the most effective governments can bear on top: poor states default at debts that rich ones carry for decades
+   *  ("debt intolerance", Reinhart, Rogoff & Savastano 2003). Both set so that the 2000 start has as many
+   *  defaults as the 197 restructurings of 1975-2020 (4.3 a year, Asonuma & Trebesch); today's start then has 2.7. haircut: Cruces & Trebesch 2013, average 37%. outputLoss: log
+   *  points, range 2-5% (Borensztein & Panizza 2009). shutOut: years without new loans (Gelos, Sahay & Sandleris 2011
+   *  find about 4); adjustYears: how soon it then has to balance the budget (assumption). */
+  default: { burden: 0.02, effective: 0.3, haircut: 0.37, outputLoss: 0.03, shutOut: 4, adjustYears: 1 },
   /** The budget: civil spending is what taxes leave after the army and the balance the government aims for; it adjusts
    *  over adjustYears (multi-year consolidations), and until then borrowing fills the gap. warBorrowed: share of war
    *  spending above the peacetime level that is borrowed (assumption: about half, as in the world wars).
@@ -176,11 +177,30 @@ export const DEFAULT_PARAMS = {
    *  survey of 41 studies (Batini, Eyraud, Forni & Weber 2014).
    *  Long run: growth per year falls by taxDrag per unit of taxes and rises by civilGain per unit of civil spending above
    *  the start: 10% more taxes (3.5% of GDP) change growth by −0.2 pp if spent unproductively, +0.2 pp if spent
-   *  productively (meta-analysis, Alinaghi & Reed 2021); civil spending is taken as half productive. floor: least civil
+   *  productively (meta-analysis, Alinaghi & Reed 2021); civil spending is taken as half productive. growthYears: how
+   *  slowly that wears off, as the economy settles at its new level (assumption: a decade or two, the pace at which
+   *  economies converge). floor: least civil
    *  spending relative to the start (assumption). */
-  fiscal: { adjustYears: 3, warBorrowed: 0.5, spendMultiplier: 1, taxMultiplier: 0.25, perGap: 10, adaptYears: 2, taxDrag: 0.057, civilGain: 0.057, floor: 0.4 },
-  /** Fiscal reaction: primary balance responds by this much per unit debt/GDP above baseline (Bohn 1998 ~0.03-0.05). */
-  bohn: 0.04,
+  fiscal: { adjustYears: 3, warBorrowed: 0.5, spendMultiplier: 1, taxMultiplier: 0.25, perGap: 10, adaptYears: 2, taxDrag: 0.057, civilGain: 0.057, growthYears: 15, floor: 0.4 },
+  /** Fiscal reaction: the primary balance aimed for rises by this much per unit of debt/GDP (yearly balances of 151
+   *  countries since 1990, IMF; Bohn 1998 finds 0.03-0.05 for the USA). */
+  bohn: 0.02,
+  /** Yearly budgets (systems/budget.ts). From the balances, taxes, spending and debts of 151 countries since 1990 (IMF
+   *  Public Finances in Modern History) and army budgets since 1990 (World Bank, SIPRI).
+   *  norm: balance before interest all governments drift to at no debt; habit: part of their own difference from it that
+   *  lasts (what is left of it after 15-20 years; the rest fades by 27% a year, see fiscal.adjustYears). byTaxes: share of
+   *  a correction made through taxes. offBudget: debt that grows outside the budget each year (bailouts, weaker
+   *  currencies, public companies): debt rises by 1.8% of GDP a year (median) more than balances explain, 0.4% of it interest.
+   *  surprise: ln s.d. of unplanned changes = base + rents × oil, gas and coal rents (share of GDP) + unsteady × s.d. of growth.
+   *  army: ln budget = norm + perRisk × chance of armed clashes + habit. Each point of risk adds 3%: Nordhaus, Oneal &
+   *  Russett 2012, 165 countries 1950-2000; across countries this model's own risk gives 3.1-4.3 at its three starts.
+   *  years: how long governments take to believe that a risk has changed (assumption); fade: yearly loss of the habit (army
+   *  shares correlate 0.96, 0.85, 0.77 and 0.64 after 1, 5, 10 and 20 years); base, size, effective: ln s.d. of the
+   *  part of yearly changes that lasts, smaller in large economies and under effective governments; most: assumption. */
+  budget: {
+    norm: -0.013, habit: 0.15, byTaxes: 1 / 3, offBudget: 0.0135, surprise: { base: -4.1, rents: 2.66, unsteady: 9.24, most: 0.08 },
+    perRisk: 3, army: { years: 4, fade: 0.02, base: -2.39, size: -0.135, effective: -0.17, most: 0.3 },
+  },
 
   // --- religion ---
   /** Secularisation speed relative to the rate fitted on the WRP panel (1 = as observed; scenario parameter). */

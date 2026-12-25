@@ -8,7 +8,7 @@ a 2000→2025 backtest, and an observer UI.
 **What runs today:** 200 political entities on a 1:50m world map; cohort-component demography by single year of age
 and sex (life tables solved per country, conserved migration, demographic transition); a quarterly economy (growth
 with technology diffusion through trade, business cycles with a world shock and trade transmission, a world oil price,
-inflation, sector shares, public debt with fiscal reaction and sovereign default, military capital); religion by
+inflation, sector shares, yearly budgets that follow real governments' habits, public debt and sovereign default, military capital); religion by
 31 denominations and sects (World Religion Project) with secularisation and religious polarisation; domestic politics
 (V-Dem democracy and regime types, approval, legitimacy, unrest, elections on their real dates, coups, uprisings, democratisation and
 autocratisation, calibrated to observed base rates; parties and coalition governments, starting from each country's real
