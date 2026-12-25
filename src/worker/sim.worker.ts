@@ -8,6 +8,7 @@ import { addMonths } from '../engine/calendar';
 import { coupHazard } from '../engine/systems/politics';
 import { pairOf, trustDrivers, treatyLabel, allyFlags } from '../engine/systems/diplomacy';
 import { warChance } from '../engine/systems/crises';
+import { budgetPlan } from '../engine/systems/budget';
 import { worldGdp } from '../engine/systems/trade';
 import type { ToWorker, Frame, FromWorker } from './protocol';
 
@@ -138,7 +139,7 @@ function frame(): Frame {
     for (const k of HIST_FIELDS) series[k] = Array.from({ length: H }, (_, y) => st.history.data[k][y * st.n + c]);
     const cohort = (sex: number) => Array.from(st.cohorts.subarray(cohortIndex(c, sex), cohortIndex(c, sex) + AGES));
     fr.detail = { c, day: st.day, fields: Object.fromEntries(FIELDS.map((k) => [k, st.f[k][c]])), history: { years: st.history.years, series }, pyramid: { f: cohort(0), m: cohort(1) },
-      religion: Array.from(st.religion.subarray(c * st.nRel, (c + 1) * st.nRel)), diplomacy: diplomacyDetail(c),
+      religion: Array.from(st.religion.subarray(c * st.nRel, (c + 1) * st.nRel)), diplomacy: diplomacyDetail(c), budget: budgetPlan(st, sim.params, c),
       orgs: Array.from(st.orgMember.subarray(c * st.nOrg, (c + 1) * st.nOrg)),
       refugees: { from: refugeesOf('o', 'h', c), living: refugeesOf('h', 'o', c) },
       groups: st.groups.flatMap((g, i) => (g.c === c ? [{ i, name: g.name, size: g.size, status: g.status, aut: g.aut }] : [])).sort((a, z) => z.size - a.size) };

@@ -76,16 +76,16 @@ export const ACTIONS: Record<string, Rule> = {
   pact: {
     o: true,
     refuse: (w, a) => pactOffer(w.st, w.params, w.pairs, a.c, a.o!),
-    apply: (w, a) => { const { T } = threats(w.st, w.pairs); signPact(w.st, w.pairs, a.c, a.o!, T[a.c], T[a.o!]); },
+    apply: (w, a) => { const { T } = threats(w.st, w.pairs); signPact(w.st, w.params, w.pairs, a.c, a.o!, T[a.c], T[a.o!]); },
   },
   /** id: position in st.treaties */
   'treaty.join': {
     refuse: (w, a) => { const t = treatyOf(w, a); return !t ? 'There is no such treaty.' : t.members.includes(a.c) ? 'It is a member already.' : treatyRefusal(w.st, w.baseline, w.params, w.pairs, a.c, t); },
-    apply: (w, a) => { const { T, src } = threats(w.st, w.pairs); joinTreaty(w.st, w.pairs, a.c, treatyOf(w, a)!, T[a.c], src[a.c]); },
+    apply: (w, a) => { const { T, src } = threats(w.st, w.pairs); joinTreaty(w.st, w.params, w.pairs, a.c, treatyOf(w, a)!, T[a.c], src[a.c]); },
   },
   'treaty.leave': {
     refuse: (w, a) => { const t = treatyOf(w, a); return !t?.members.includes(a.c) ? 'It is not a member.' : bringsMembership(t) ? 'This promise comes with membership of the organisation.' : null; },
-    apply: (w, a) => { leaveTreaty(w.st, w.pairs, a.c, treatyOf(w, a)!); dropDead(w.st); },
+    apply: (w, a) => { const { T, src } = threats(w.st, w.pairs); leaveTreaty(w.st, w.params, w.pairs, a.c, treatyOf(w, a)!, T[a.c], src[a.c]); dropDead(w.st); },
   },
   /** An application (id: which organisation). The members decide in the years that follow, by the rules for everybody. */
   'org.join': {

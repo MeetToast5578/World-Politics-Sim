@@ -1,6 +1,7 @@
 // Messages between the UI thread and the simulation worker. The worker owns the only Simulation instance.
 import type { SimEvent } from '../engine/state';
 import type { BaselineCountry } from '../engine/types';
+import type { BudgetPlan } from '../engine/systems/budget';
 
 export type StepUnit = 'day' | 'month' | 'year';
 
@@ -25,6 +26,7 @@ export interface CountryDetail {
   religion: number[];                     // shares by baseline.meta.religions category
   orgs: number[];                         // membership per baseline.meta.organisations: 0 none, 1 member, 2 suspended, 3 former
   refugees: { from: { c: number; n: number }[]; living: { c: number; n: number }[] }; // refugees from here by host; refugees here by origin; largest first
+  budget: BudgetPlan;                     // public money and what the government is doing about it
   groups: { i: number; name: string; size: number; status: number; aut: number }[]; // ethnic groups living there now (EPR), largest first
   diplomacy: {
     treaties: { label: string; members: number; since: number }[];

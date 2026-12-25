@@ -169,6 +169,11 @@ button.close { border: none; font-size: 18px; color: var(--muted); padding: 4px 
 .news-list time { font-size: 13px; color: var(--muted); padding-top: 1px; font-variant-numeric: tabular-nums; }
 .news-list li.imp3 .story span { font-weight: 700; }
 .news-list .why { margin: 0 4px 10px 86px; font-size: 14px; color: var(--muted); }
+.news-list .ask { font-style: normal; font-weight: 400; font-size: 13px; color: var(--accent); white-space: nowrap; }
+.reasons dt { font-weight: 700; margin-bottom: 4px; }
+.reasons dd { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 3px 0; border-top: 1px solid var(--line-soft); }
+.reasons b { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+h4 { font-size: 14px; margin: 14px 0 6px; }
 .empty { color: var(--muted); padding: 8px 0; }
 
 /* data tab */

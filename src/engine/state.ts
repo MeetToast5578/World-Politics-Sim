@@ -21,6 +21,7 @@ export const FIELDS = [
   'shutOut', // years until lenders return after a default
   // held: levers fixed by an order (bits, see HELD in systems/budget.ts); civGoal: the civil spending ordered
   'held', 'civGoal',
+  'riskFrom', // the country it is likeliest to clash with, −1 if none
   // military
   // risk: chance of armed clashes within a year as the government sees it
   'milexShare', 'milCap', 'afRate', 'milex0', 'risk',

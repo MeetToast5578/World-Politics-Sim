@@ -483,9 +483,9 @@ export function conflictYearly(st: WorldState, p: Params, rng: Rng, net: Conflic
   }
 }
 
-function enlist(st: WorldState, side: number[], m: number, enemy: number, lead: number, trust: number): void {
+function enlist(st: WorldState, side: number[], m: number, enemy: number, lead: number, trust: number, chance?: number): void {
   side.push(m);
-  emit(st, { k: 'war_joined', c: m, o: enemy, x: { trust, ally: lead } });
+  emit(st, { k: 'war_joined', c: m, o: enemy, x: { trust, ally: lead, ...(chance && { chance }) } });
 }
 function enemies(st: WorldState, p: Params, pn: PairNet, x: number, y: number): void {
   const q = pairOf(pn, st.n, x, y);
@@ -530,7 +530,7 @@ export function startWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNe
       if (m === att || m === def || w.a.includes(m) || w.b.includes(m) || fighting[m] || m === st.g.player) continue; // a player is not dragged in
       const qm = pairOf(pn, n, m, lead), tr = qm >= 0 ? st.pair.trust[qm] : 0;
       const pm = ((1 + tr) / 2) * (m === backer ? P.allies.backer : pJoin * reach(net, p, n, m, w.loc) * (bilateral.has(m) ? 1 : P.allies.multilateral));
-      if (um < pm) { fighting[m] = 1; enlist(st, side, m, enemy, lead, tr); }
+      if (um < pm) { fighting[m] = 1; enlist(st, side, m, enemy, lead, tr, pm); }
     }
   }
   for (const x of w.a) for (const y of w.b) enemies(st, p, pn, x, y);

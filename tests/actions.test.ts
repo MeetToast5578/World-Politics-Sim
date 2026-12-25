@@ -84,7 +84,7 @@ describe('orders', () => {
   it('allies are won and lost', () => {
     const { s, id, give } = start(2, 'USA'), nato = treaty(s, 'NATO');
     expect(give('pact', { o: id('IND') })).toMatch(/trust/);
-    expect(give('pact', { o: id('UKR') })).toMatch(/war/);
+    expect(s.order({ k: 'pact', c: id('POL'), o: id('UKR') })).toMatch(/war/);
     expect(give('pact', { o: id('FIN') })).toMatch(/already/);
     expect(give('treaty.leave', { id: nato })).toBeNull();
     expect(s.st.treaties[nato].members).not.toContain(id('USA'));

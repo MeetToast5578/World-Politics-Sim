@@ -3,8 +3,11 @@
 import type { SimEvent } from './state';
 import { partyName } from './systems/parties';
 import { treatyName } from './systems/diplomacy';
+import { DEFAULT_PARAMS } from './params';
 
-export interface Story { headline: string; why: string }
+const BUDGET_PER_RISK = DEFAULT_PARAMS.budget.perRisk;
+
+export interface Story { headline: string; why: string; weights: Weight[] }
 
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
 const people = (v: number) => (v >= 1e9 ? `${+(v / 1e9).toFixed(1)} billion` : `${+(v / 1e6).toFixed(1)} million`);
@@ -13,12 +16,39 @@ const deaths = (v: number) => (v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v
 const years = (y: number) => (y < 1 ? `${Math.max(1, Math.round(y * 12))} month${Math.round(y * 12) === 1 ? '' : 's'}` : `${Math.round(y)} year${Math.round(y) === 1 ? '' : 's'}`);
 const relation = (t: number) => (t < -0.5 ? 'deep distrust' : t < 0 ? 'mutual distrust' : t < 0.4 ? 'lukewarm relations' : 'good relations');
 
-const since = (months: number, capital = false) => `${capital ? 'A' : 'a'}fter ${years(months / 12)} of crisis`;
-/** What weighed for going further, from the numbers the government decided on. */
-function reasons(x: Record<string, number>, c: string, name: (c: number) => string): string {
-  const why = [x.grievance > 1 ? 'they have a long history of conflict' : '', x.unrest > 0.5 ? `unrest in ${name(x.unrestIn)} was high (${pct(x.unrest)})` : '', x.win > 0.6 ? `${c} has ${pct(x.win)} of the two sides' military strength` : ''].filter(Boolean);
-  return `The chance of this step was ${pct(x.chance)} that month${why.length ? `: ${why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why.at(-1)}` : why[0]}` : ''}.`;
+/** One reason that weighed on a decision. times: how much likelier (over 1) or less likely (under 1) it made it. */
+export interface Weight { text: string; times: number }
+
+/** What the reasons kept with an event (see `reasons` in systems/diplomacy.ts) mean in words. [made it likelier, less likely] */
+const REASONS: Record<string, (more: boolean, c: string, o: string, x: Record<string, number>, name: (c: number) => string) => string> = {
+  claim: () => 'an old claim to land',
+  via: (_, _c, _o, x, name) => (x.over >= 0 ? `their quarrel over ${name(x.over)}` : 'a quarrel over another country'),
+  grievance: () => 'a history of conflict',
+  trust: (_, _c, _o, x) => ((x.trust ?? x.trustInMembers) < 0 ? 'distrust' : 'good relations'),
+  unrest: (_, _c, _o, x, name) => (x.unrestIn >= 0 ? `unrest in ${name(x.unrestIn)}` : 'unrest at home'),
+  democracy: () => 'checks on power in both countries',
+  border: () => 'a common border',
+  nuclear: () => 'nuclear weapons',
+  push: (more, c) => (more ? `${c} is the one that wants change` : `${c} is not the one that wants change`),
+  weaker: (more, _c, o) => (more ? `${o} has the weaker army` : `${o} has the stronger army`),
+  audience: (_, _c, o) => `voters in ${o} punish a retreat`,
+  coup: (_, _c, o) => `the overthrow of the government in ${o}`,
+  threat: (_, c, o) => `${o} is a military threat to ${c}`,
+  trade: () => 'trade it would lose',
+  size: (_, c) => `${c} has the larger economy`,
+  allies: () => 'allies that have done so already',
+  fear: (_, c, _o, x, name) => (x.threatFrom >= 0 ? `${c} fears ${name(x.threatFrom)}` : 'a threat both of them fear'),
+  region: () => 'they are close to each other',
+};
+function weights(e: SimEvent, c: string, o: string, name: (c: number) => string): Weight[] {
+  const x = e.x ?? {};
+  if (x.told) return [];
+  return Object.entries(x).filter(([k, v]) => k[0] === '~' && REASONS[k.slice(1)] && Math.abs(v) >= 0.2).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5)
+    .map(([k, v]) => ({ text: REASONS[k.slice(1)](v > 0, c, o, x, name), times: Math.exp(v) }));
 }
+
+const since = (months: number, capital = false) => `${capital ? 'A' : 'a'}fter ${years(months / 12)} of crisis`;
+const chance = (x: Record<string, number>, c: string) => (x.told ? `${c} did this on your orders.` : `The chance of this step was ${pct(x.chance)} that month. ${c} has ${pct(x.win)} of the two sides' military strength.`);
 
 /** Names the news needs besides countries: organisations, and the real ruling party of a country (start data). */
 export interface NewsContext { org?: (o: number) => string; party?: (c: number) => string | null | undefined; group?: (g: number) => string; leader?: (c: number) => string | null | undefined; dispute?: (a: number, b: number) => string | undefined }
@@ -27,7 +57,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
   const org = ctx.org ?? (() => 'an international organisation');
   const party = (fam: number, rel: number, real: number) => (real && ctx.party?.(e.c)) || partyName(fam, rel);
   const c = e.c >= 0 ? name(e.c) : 'World', o = e.o !== undefined && e.o >= 0 ? name(e.o) : '', x = e.x ?? {};
-  const s = (headline: string, why = ''): Story => ({ headline, why });
+  const s = (headline: string, why = ''): Story => ({ headline, why: x.told && !why.includes('your orders') ? `${why} ${c} did this on your orders.`.trim() : why, weights: weights(e, c, o, name) });
   const grp = (g: number | undefined) => (g !== undefined && g >= 0 && ctx.group ? ctx.group(g) : null);
   const rebels = grp(x.group), treaty = treatyName(x.treaty), pact = treaty && (treaty === 'NATO' ? treaty : `the ${treaty}`);
   switch (e.k) {
@@ -51,6 +81,15 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
       return s(`${c}'s government debt passes ${pct(e.v!)} of its economy`, `It spends ${pct(x.primSpend)} of GDP before interest and collects ${pct(x.rev)}.`);
     case 'sovereign_default':
       return s(`${c} defaults on its debt`, `Interest payments took ${pct(x.burden)} of government revenue, with debt at ${pct(e.v!)} of GDP. Creditors take losses and the economy contracts.`);
+    case 'army_budget': {
+      const up = e.v! > x.from, more = Math.exp(BUDGET_PER_RISK * (x.risk - x.riskFrom)) - 1;
+      return s(`${c} ${up ? 'raises' : 'cuts'} its army budget from ${pct(x.from, 1)} to ${pct(e.v!, 1)} of its economy`,
+        `Over ${years(x.years)}. ${x.against >= 0 && x.risk >= 0.005 ? `It sees a ${pct(x.risk, 1)} chance of armed clashes within a year, most of all with ${name(x.against)}` : 'It sees hardly any danger of armed clashes'}; it was ${pct(x.riskFrom, 1)} before.${Math.abs(more) >= 0.05 ? ` That alone would ${more > 0 ? 'raise' : 'lower'} the budget by ${pct(Math.abs(more))}.` : ' The change is a choice of its own, not a response to danger.'}`);
+    }
+    case 'spending_cut':
+      return s(`${c} cuts public services from ${pct(x.from)} to ${pct(e.v!)} of its economy`, [`Over ${years(x.years)}.`,
+        x.shutOut > 0 ? 'Nobody lends to it since its default, so it has to live on what it takes in.' : x.debt > 0.6 ? `Its debt has reached ${pct(x.debt)} of the economy.` : 'It was spending more than it could keep up.',
+        x.army > 0.01 ? `The army costs ${pct(x.army, 1)} of the economy more than before.` : '', x.taxes > 0.01 ? `Taxes went up as well, by ${pct(x.taxes, 1)} of the economy.` : ''].filter(Boolean).join(' '));
     case 'gdp_rank_up':
       return s(`${c} overtakes ${o} as the world's ${ordinal(e.v!)} largest economy`);
     case 'election_won':
@@ -84,26 +123,26 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
       return s(`${e.v === 3 ? 'Clashes' : e.v === 2 ? 'Armies on the move in a crisis' : 'Crisis'} between ${c} and ${o}${x.over >= 0 ? ` over ${name(x.over)}` : ''}`, x.over >= 0 ? `One is in conflict with ${name(x.over)}, the other stands behind it.`
         : x.claim > 0 ? `They have never settled ${ctx.dispute?.(e.c, e.o!) ?? 'who owns land one took from the other'}.` : x.trust > 0 && x.grievance <= 0.5 ? `It comes as a surprise: the two had ${relation(x.trust)}.` : `The two have ${relation(x.trust)}${x.grievance > 0.5 ? ' and a history of conflict' : ''}.`);
     case 'crisis_escalated':
-      return s(e.v === 3 ? `${c} and ${o} exchange fire` : `${c} moves its army against ${o}`, `${c} raised the stakes ${since(x.months)}. ${reasons(x, c, name)}`);
+      return s(e.v === 3 ? `${c} and ${o} exchange fire` : `${c} moves its army against ${o}`, `${c} raised the stakes ${since(x.months)}. ${chance(x, c)}`);
     case 'crisis_over':
-      return e.v === 1 ? s(`${o} gives in to ${c}`, `${since(x.months, true)}. ${c}${x.win > 0.5 ? ' was the stronger side, with' : ' prevailed with only'} ${pct(x.win)} of the two sides' military strength.`)
+      return e.v === 1 ? s(`${o} gives in to ${c}`, `${since(x.months, true)}. ${c}${x.win > 0.5 ? ' was the stronger side, with' : ' prevailed with only'} ${pct(x.win)} of the two sides' military strength. ${x.told ? `${o} gave in on your orders.` : `The chance that ${o} would give in was ${pct(x.chance)} that month.`}`)
         : e.v === 2 ? s(`${c} and ${o} settle their crisis`, `Both sides agreed to talk ${since(x.months)}.`)
         : s(`The crisis between ${c} and ${o} fades away`, `Neither side gave in, and neither went further. It lasted ${years(x.months / 12)}.`);
     case 'dispute_settled':
       return s(`${c} and ${o} settle their dispute`, `They agreed on ${ctx.dispute?.(e.c, e.o!) ?? 'the land one took from the other'}.`);
     case 'sanctions_imposed':
       return s(`${c} imposes ${e.v! >= 1 ? 'broad economic' : 'targeted'} sanctions on ${o}`,
-        [x.coupMemory > 0.3 ? `After a coup in ${o}.` : '', x.allies > 0 ? `${pct(x.allies)} of ${c}'s allies already sanction ${o}.` : '', x.tradeDep > 0.005 ? `Trade worth ${pct(x.tradeDep, 1)} of ${c}'s GDP is at stake.` : ''].filter(Boolean).join(' '));
+        [x.coupMemory > 0.3 ? `After a coup in ${o}.` : x.crackdown > 0.03 ? `After a crackdown on democracy in ${o}: its democracy score fell by ${x.crackdown.toFixed(2)} in a year.` : '', x.allies > 0 ? `${pct(x.allies)} of ${c}'s allies already sanction ${o}.` : '', x.tradeDep > 0.005 ? `Trade worth ${pct(x.tradeDep, 1)} of ${c}'s GDP is at stake.` : ''].filter(Boolean).join(' '));
     case 'un_sanctions_lifted':
       return s(`UN lifts sanctions on ${c}`, x.demo > x.demo0 ? 'After democratic reforms.' : '');
     case 'sanctions_lifted':
-      return s(`${c} lifts sanctions on ${o}`);
+      return s(`${c} lifts sanctions on ${o}`, `The two have ${relation(x.trust)}.`);
     case 'alliance_joined':
       return s(`${c} joins ${pact ?? `an alliance with ${o} and others`}`, `The alliance now has ${e.v} members${x.threatFrom >= 0 ? `; ${c} feels threatened by ${name(x.threatFrom)}` : ''}.`);
     case 'alliance_left':
-      return s(`${c} leaves ${pact ?? `its alliance with ${o || 'its partners'}`}`, `Relations with the other members had soured.`);
+      return s(`${c} leaves ${pact ?? `its alliance with ${o || 'its partners'}`}`, x.trustInMembers < 0.4 ? 'Relations with the other members had soured.' : '');
     case 'alliance_formed':
-      return s(`${c} and ${o} sign a defence pact`, `Both feel threatened and trust each other.`);
+      return s(`${c} and ${o} sign a defence pact`, `The two have ${relation(x.trust)}.`);
     case 'civil_war_started':
       return s(rebels ? `${rebels} rise up in arms in ${c}` : `Armed rebellion breaks out in ${c}`, `${rebels ? `They are excluded from power. ` : ''}Unrest was ${pct(x.unrest)}${x.regime === 1 ? ' under an electoral autocracy' : ''}${x.polar > 0.5 ? ', with deep religious divisions' : ''}${x.income < 5000 ? ' in a poor country' : ''}. The chance of this in a given year was ${pct(x.hazard, 1)}.`);
     case 'civil_war_escalated':
@@ -121,9 +160,9 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'refugees_return':
       return s(`Refugees return to ${c}`, `${people(e.v!)} came home in the first year of peace; ${people(x.abroad)} are still abroad.`);
     case 'war_started':
-      return s(`${c} goes to war with ${o}`, `It would not back down ${since(x.months)}. ${reasons(x, c, name)}`);
+      return s(`${c} goes to war with ${o}`, `It would not back down ${since(x.months)}. ${chance(x, c)}`);
     case 'war_joined':
-      return s(`${c} enters the war against ${o}`, x.ally !== undefined ? `To defend its ally ${name(x.ally)}.` : 'To honour a defence treaty.');
+      return s(`${c} enters the war against ${o}`, `To defend ${name(x.ally)}.${x.chance ? ` The chance of this was ${pct(x.chance)}.` : ''}`);
     case 'war_left':
       return s(`${c} pulls out of the war`, `${o} fights on without it.`);
     case 'war_won':
@@ -174,7 +213,7 @@ export const eventText = (e: SimEvent, name: (c: number) => string, ctx?: NewsCo
 export const IMPORTANCE: Record<string, number> = {
   oil_shock: 3, war_started: 3, war_joined: 3, war_left: 2, war_won: 3, ceasefire: 3, territory_annexed: 3, regime_imposed: 3, nuclear_strike: 3,
   rebels_won: 3, civil_war_escalated: 3, independence: 3,
-  banking_crisis: 2, banking_crisis_over: 1, leader_died: 2, leader_retired: 1, leader_handover: 1, group_included: 2, group_excluded: 2, org_joined: 2, org_left: 2, org_suspended: 2, org_readmitted: 1, coup: 3, revolution: 3, regime_overthrown: 3, sovereign_default: 3, alliance_joined: 3, alliance_left: 3, alliance_formed: 3,
+  army_budget: 2, spending_cut: 1, banking_crisis: 2, banking_crisis_over: 1, leader_died: 2, leader_retired: 1, leader_handover: 1, group_included: 2, group_excluded: 2, org_joined: 2, org_left: 2, org_suspended: 2, org_readmitted: 1, coup: 3, revolution: 3, regime_overthrown: 3, sovereign_default: 3, alliance_joined: 3, alliance_left: 3, alliance_formed: 3,
   gdp_rank_up: 2, democratization: 2, autocratization: 2, government_collapse: 2, election_lost: 2, diplomatic_crisis: 2, crisis_escalated: 2, crisis_over: 1, dispute_settled: 2, sanctions_imposed: 2, un_sanctions_lifted: 2,
   civil_war_started: 2, civil_war_won: 2, autonomy_won: 2, peace_deal: 2, conflict_faded: 1, refugees_return: 1,
   pop_peak: 2, inflation_high: 2, recession_start: 2, protests: 2, coup_failed: 2, elections_restored: 2,

@@ -109,10 +109,10 @@ function relSim(st: WorldState, a: number, c: number): number {
   return aa > 0 && cc > 0 ? ab / Math.sqrt(aa * cc) : 0;
 }
 
-/** Share of a's GDP traded with c (exports + imports), with current GDPs and multipliers. */
-function tradeDep(st: WorldState, trade: TradeNet, net: PairNet, q: number, W: number): number {
-  const [ka] = net.tradeK[q], a = net.i[q];
-  return ka < 0 ? 0 : 2 * exportShare(trade, st.f.gdp, W, a, ka);
+/** Share of c's GDP traded with the other country of pair q (exports + imports), with current GDPs and multipliers. */
+function tradeDep(st: WorldState, trade: TradeNet, net: PairNet, q: number, W: number, c: number): number {
+  const k = net.tradeK[q][c === net.i[q] ? 0 : 1];
+  return k < 0 ? 0 : 2 * exportShare(trade, st.f.gdp, W, c, k);
 }
 
 /** 1 for pairs that share a defence treaty (recomputed whenever treaties may have changed). */
@@ -133,7 +133,7 @@ function driverValues(st: WorldState, p: Params, trade: TradeNet, net: PairNet, 
   const f = st.f, a = net.i[q], c = net.j[q], k = p.diplomacy.trust;
   out[0] = -k.fp * Math.abs(f.fp[a] - f.fp[c]);
   out[1] = -k.ideo * Math.abs(f.demo[a] - f.demo[c]);
-  out[2] = k.trade * Math.log(1 + 10 * tradeDep(st, trade, net, q, W));
+  out[2] = k.trade * Math.log(1 + 10 * Math.min(tradeDep(st, trade, net, q, W, a), tradeDep(st, trade, net, q, W, c)));
   out[3] = ally[q] ? k.ally : 0;
   out[4] = k.rel * (relSim(st, a, c) - 0.5);
   out[5] = -k.grievance * st.pair.grievance[q];
@@ -151,6 +151,51 @@ export function trustDrivers(st: WorldState, p: Params, trade: TradeNet, net: Pa
 /** i's perception of threat from j over pair q. */
 const threatOf = (st: WorldState, net: PairNet, q: number, from: number, to: number) =>
   net.prox[q] * (st.f.milCap[to] / (st.f.milCap[from] + st.f.milCap[to] + 1)) * (1 - st.pair.trust[q]) / 2;
+
+// What a decision weighs is written as a list of terms, each adding to its log-odds: their sum decides, and the same terms
+// go into the event as its reasons ('~' plus the name), so the "why" is what the government really decided on.
+export const sum = (terms: number[]): number => { let s = terms[0]; for (let i = 1; i < terms.length; i++) s += terms[i]; return s; };
+export const reasons = (names: readonly string[], terms: number[]): Record<string, number> =>
+  Object.fromEntries(names.flatMap((k, i) => (Math.abs(terms[i]) >= 0.1 ? [[`~${k}`, terms[i]]] : [])));
+
+const CRISIS = ['near', 'claim', 'via', 'grievance', 'trust', 'unrest', 'democracy'];
+function crisisTerms(st: WorldState, p: Params, net: PairNet, near: Float64Array, via: Float64Array, q: number): number[] {
+  const k = p.diplomacy.crisis, a = net.i[q], c = net.j[q], f = st.f;
+  return [k.near * near[q], k.claim * st.pair.claim[q], k.via * via[q], k.grievance * Math.log1p(st.pair.grievance[q]), -k.trust * st.pair.trust[q],
+    k.unrest * Math.max(f.unrest[a], f.unrest[c]), -k.democracy * Math.min(f.demo[a], f.demo[c])];
+}
+/** Why these two are likelier, or less likely, to have a crisis than others. */
+export function crisisReasons(st: WorldState, p: Params, net: PairNet, q: number): Record<string, number> {
+  const { near, via } = contact(st, p, net, allyFlags(st, net));
+  return reasons(CRISIS, crisisTerms(st, p, net, near, via, q));
+}
+
+const SANCTION = ['coup', 'threat', 'grievance', 'trust', 'trade', 'size', 'allies'];
+function sanctionTerms(st: WorldState, p: Params, trade: TradeNet, net: PairNet, q: number, W: number, s: number, t: number): number[] {
+  const ks = p.diplomacy.sanctions, f = st.f;
+  return [ks.coup * f.demo[s] * f.coupMem[t], ks.threat * threatOf(st, net, q, s, t), ks.grievance * st.pair.grievance[q], -ks.trust * st.pair.trust[q],
+    -ks.trade * tradeDep(st, trade, net, q, W, s) * 10, ks.size * Math.log(f.gdp[s] / f.gdp[t]), ks.coalition * allySanctioning(st, net, s, t)];
+}
+
+const PROMISE = ['trust', 'fear', 'region'];
+const pactTerms = (st: WorldState, p: Params, net: PairNet, q: number, Ta: number, Tc: number): number[] => {
+  const A = p.diplomacy.alliances;
+  return [A.trust * st.pair.trust[q], A.threat * Math.sqrt(Ta * Tc) * 10, A.region * net.prox[q]];
+};
+/** What a treaty is worth to c: trust in its members and protection from its main threat. */
+function protection(st: WorldState, c: number, t: Treaty, threatFrom: number): number {
+  let cap = 0;
+  for (const m of t.members) if (m !== c) cap += st.f.milCap[m];
+  return threatFrom >= 0 ? cap / (cap + st.f.milCap[threatFrom] + 1) : 0;
+}
+const joinTerms = (st: WorldState, p: Params, net: PairNet, c: number, t: Treaty, T: number, src: number, trust: number): number[] => {
+  const A = p.diplomacy.alliances;
+  return [A.trust * trust, A.threat * T * protection(st, c, t, src) * 10, A.region * treatyProx(st, net, c, t)];
+};
+const leaveTerms = (st: WorldState, p: Params, c: number, t: Treaty, T: number, src: number, trust: number): number[] => {
+  const A = p.diplomacy.alliances;
+  return [-A.trust * trust, -A.threat * T * protection(st, c, t, src) * 10];
+};
 
 /** Solve the additive constant so a set of saturating hazards sums to a target rate. */
 function solveOffset(z: number[], hmax: number, target: number): number {
@@ -270,9 +315,7 @@ function scores(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: Pa
   // share of each country's treaty partners already sanctioning a target (coalitions)
   for (let q = 0; q < net.i.length; q++) {
     const a = net.i[q], c = net.j[q], tr = st.pair.trust[q], g = st.pair.grievance[q];
-    const k = P.crisis;
-    crisis.push(near[q] ? k.near * near[q] + k.claim * st.pair.claim[q] + k.via * via[q] + k.grievance * Math.log1p(g) - k.trust * tr
-      + k.unrest * Math.max(f.unrest[a], f.unrest[c]) - k.democracy * Math.min(f.demo[a], f.demo[c]) : -Infinity);
+    crisis.push(near[q] ? sum(crisisTerms(st, p, net, near, via, q)) : -Infinity);
     for (let dir = 0; dir < 2; dir++) {
       const s = dir ? c : a, t = dir ? a : c, on = dir ? st.pair.sancJI[q] : st.pair.sancIJ[q];
       // sanctions need a trigger on the target (a coup, a democratic crackdown, a security threat to the sender or an
@@ -280,26 +323,21 @@ function scores(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: Pa
       // economy, and do not sanction partners they trust; sanctions in force cannot start again.
       const trigger = f.coupMem[t] + 5 * Math.max(0, f.demoPrevY[t] - f.demo[t]) + threatOf(st, net, q, s, t) + Math.max(0, g - 1); // only serious conflict history
       if (on > 0 || f.gdp[s] < f.gdp[t] || tr > P.sanctions.maxTrust || trigger < P.sanctions.trigger) { sanction.push(-Infinity); continue; }
-      const ks = P.sanctions;
-      sanction.push(ks.coup * f.demo[s] * f.coupMem[t] + ks.threat * threatOf(st, net, q, s, t) + ks.grievance * g - ks.trust * tr
-        - ks.trade * tradeDep(st, trade, net, q, W) * 10 + ks.size * Math.log(f.gdp[s] / f.gdp[t]) + ks.coalition * allySanctioning(st, net, s, t));
+      sanction.push(sum(sanctionTerms(st, p, trade, net, q, W, s, t)));
     }
-    const sharedThreat = Math.sqrt(T[a] * T[c]);
-    pact.push(ally[q] || tr < P.alliances.accept ? -Infinity : P.alliances.trust * tr + P.alliances.threat * sharedThreat * 10 + P.alliances.region * net.prox[q]);
+    pact.push(ally[q] || tr < P.alliances.accept ? -Infinity : sum(pactTerms(st, p, net, q, T[a], T[c])));
   }
   for (let c = 0; c < n; c++) {
     for (const t of st.treaties) {
       const meanTrust = treatyTrust(st, net, c, t);
-      let cap = 0; for (const m of t.members) if (m !== c) cap += f.milCap[m];
-      const prot = src[c] >= 0 ? cap / (cap + f.milCap[src[c]] + 1) : 0;
       // members weigh distrust of their partners against the protection the treaty gives
       // exits come from members whose alignment has changed (distrust of partners); trusted alliances do not decay by noise
-      if (t.members.includes(c)) { leave.push(meanTrust > P.alliances.leaveTrust || TREATIES[t.id]?.all ? -Infinity : -P.alliances.trust * meanTrust - P.alliances.threat * T[c] * prot * 10); join.push(-Infinity); continue; }
+      if (t.members.includes(c)) { leave.push(meanTrust > P.alliances.leaveTrust || TREATIES[t.id]?.all ? -Infinity : sum(leaveTerms(st, p, c, t, T[c], src[c], meanTrust))); join.push(-Infinity); continue; }
       leave.push(-Infinity);
       // the treaty must be open to the applicant, the members must trust it on average and none may distrust it:
       // accession is by unanimous agreement (checked here so the calibrated rate already includes acceptance)
       if (treatyRefusal(st, b, p, net, c, t, meanTrust)) { join.push(-Infinity); continue; }
-      join.push(P.alliances.trust * meanTrust + P.alliances.threat * T[c] * prot * 10 + P.alliances.region * treatyProx(st, net, c, t));
+      join.push(sum(joinTerms(st, p, net, c, t, T[c], src[c], meanTrust)));
     }
   }
   return { crisis, sanction, join, leave, pact, T, src, over, power };
@@ -351,29 +389,33 @@ function emit(st: WorldState, e: Omit<SimEvent, 'd'>) { st.events.push({ d: st.d
 
 /** The deeds of diplomacy. Governments decide on them below, a player through actions.ts; the effects are the same. */
 export function setSanctions(st: WorldState, p: Params, trade: TradeNet, net: PairNet, s: number, t: number, intensity: number): void {
-  const q = pairOf(net, st.n, s, t), a = net.i[q], c = net.j[q], lifted = intensity === 0;
+  const q = pairOf(net, st.n, s, t), a = net.i[q], c = net.j[q], lifted = intensity === 0, W = worldGdp(st.f.gdp), P = p.diplomacy.sanctions;
+  const why = lifted ? reasons(['trust'], [P.liftTrust * st.pair.trust[q]]) : reasons(SANCTION, sanctionTerms(st, p, trade, net, q, W, s, t));
   st.pair[s === a ? 'sancIJ' : 'sancJI'][q] = intensity;
-  if (!lifted) st.pair.grievance[q] += p.diplomacy.sanctions.grievanceAdd;
+  if (!lifted) st.pair.grievance[q] += P.grievanceAdd;
   emit(st, { k: lifted ? 'sanctions_lifted' : 'sanctions_imposed', c: s, o: t, ...(!lifted && { v: intensity }), x: { ...relation(st, net, q, a, c),
-    ...(!lifted && { coupMemory: st.f.coupMem[t], allies: allySanctioning(st, net, s, t), tradeDep: tradeDep(st, trade, net, q, worldGdp(st.f.gdp)) }) } });
+    ...(!lifted && { coupMemory: st.f.coupMem[t], crackdown: Math.max(0, st.f.demoPrevY[t] - st.f.demo[t]), allies: allySanctioning(st, net, s, t), tradeDep: tradeDep(st, trade, net, q, W, s) }), ...why } });
 }
 export const sanctionsBy = (st: WorldState, net: PairNet, s: number, t: number): number => { const q = pairOf(net, st.n, s, t); return q < 0 ? 0 : st.pair[s === net.i[q] ? 'sancIJ' : 'sancJI'][q]; };
 
 const relation = (st: WorldState, net: PairNet, q: number, a: number, c: number) => ({ trust: st.pair.trust[q], grievance: st.pair.grievance[q], threatAB: threatOf(st, net, q, a, c), threatBA: threatOf(st, net, q, c, a) });
 
-export function signPact(st: WorldState, net: PairNet, a: number, c: number, threatA: number, threatB: number): void {
+export function signPact(st: WorldState, p: Params, net: PairNet, a: number, c: number, threatA: number, threatB: number): void {
+  const q = pairOf(net, st.n, a, c);
   st.treaties.push({ id: `SIM${st.events.length}`, label: null, members: [a, c].sort((x, y) => x - y), since: Math.floor(st.day / 365.25) + 1970 });
-  emit(st, { k: 'alliance_formed', c: a, o: c, x: { ...relation(st, net, pairOf(net, st.n, a, c), a, c), threatA, threatB } });
+  emit(st, { k: 'alliance_formed', c: a, o: c, x: { ...relation(st, net, q, a, c), threatA, threatB, ...reasons(PROMISE, pactTerms(st, p, net, q, threatA, threatB)) } });
 }
 
-export function joinTreaty(st: WorldState, net: PairNet, c: number, t: Treaty, threat: number, threatFrom: number): void {
+export function joinTreaty(st: WorldState, p: Params, net: PairNet, c: number, t: Treaty, threat: number, threatFrom: number): void {
+  const why = reasons(PROMISE, joinTerms(st, p, net, c, t, threat, threatFrom, treatyTrust(st, net, c, t)));
   t.members = [...t.members, c].sort((x, y) => x - y); if (t.pledged) t.pledged.push(c);
-  emit(st, { k: 'alliance_joined', c, o: t.members.find((m) => m !== c) ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), threat, threatFrom, treaty: treatyIndex(t) } });
+  emit(st, { k: 'alliance_joined', c, o: t.members.find((m) => m !== c) ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), threat, threatFrom, treaty: treatyIndex(t), ...why } });
 }
 
-export function leaveTreaty(st: WorldState, net: PairNet, c: number, t: Treaty): void {
+export function leaveTreaty(st: WorldState, p: Params, net: PairNet, c: number, t: Treaty, threat: number, threatFrom: number): void {
+  const why = reasons(['trust', 'fear'], leaveTerms(st, p, c, t, threat, threatFrom, treatyTrust(st, net, c, t)));
   t.members = t.members.filter((m) => m !== c); if (t.pledged) t.pledged = t.pledged.filter((m) => m !== c);
-  emit(st, { k: 'alliance_left', c, o: t.members[0] ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), treaty: treatyIndex(t) } });
+  emit(st, { k: 'alliance_left', c, o: t.members[0] ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), threatFrom, treaty: treatyIndex(t), ...why } });
 }
 
 /** Treaties with nobody left to defend are over. */
@@ -437,7 +479,7 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
     }
     // new bilateral defence pact
     const zp = z.pact[iP++];
-    if (a !== st.g.player && c !== st.g.player && uP < P.alliances.max * logistic(zp + st.g.offPact)) signPact(st, net, a, c, z.T[a], z.T[c]);
+    if (a !== st.g.player && c !== st.g.player && uP < P.alliances.max * logistic(zp + st.g.offPact)) signPact(st, p, net, a, c, z.T[a], z.T[c]);
   }
   // treaty accession / exit (per country × treaty, fixed order; treaty list may grow above, new ones are skipped)
   let iT = 0;
@@ -447,8 +489,8 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
       const uJ = rng.next(), uX = rng.next(), t = st.treaties[k];
       if (c === st.g.player) continue;
       if (t.members.includes(c)) {
-        if (uX < P.alliances.max * logistic(z.leave[iT] + st.g.offLeave)) leaveTreaty(st, net, c, t);
-      } else if (Number.isFinite(z.join[iT]) && uJ < P.alliances.max * logistic(z.join[iT] + st.g.offJoin)) joinTreaty(st, net, c, t, z.T[c], z.src[c]);
+        if (uX < P.alliances.max * logistic(z.leave[iT] + st.g.offLeave)) leaveTreaty(st, p, net, c, t, z.T[c], z.src[c]);
+      } else if (Number.isFinite(z.join[iT]) && uJ < P.alliances.max * logistic(z.join[iT] + st.g.offJoin)) joinTreaty(st, p, net, c, t, z.T[c], z.src[c]);
     }
   }
   dropDead(st);

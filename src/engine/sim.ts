@@ -32,7 +32,7 @@ import { PAIR_FIELDS, type PairField } from './state';
 import { chronicleQuarterly, chronicleYearly } from './systems/chronicle';
 import { initRefugees, refugeesYearly } from './systems/refugees';
 import { conflictRisk, crisesMonthly, initCrises } from './systems/crises';
-import { budgetsYearly, initBudgets } from './systems/budget';
+import { budgetNews, budgetsYearly, initBudgets } from './systems/budget';
 import { buildConflictNet, initConflict, conflictMonthly, conflictYearly, transferTerritory, type ConflictNet, type SecessionRequest } from './systems/conflict';
 import { extendBaseline, extendTrade, extendPairs, growState, type NewState } from './systems/secession';
 import { initOrganisations, organisationsYearly } from './systems/organisations';
@@ -88,7 +88,7 @@ export class Simulation {
     initCrises(this.st, baseline, this.params, this.trade, this.cnet, this.pairs);
     initBudgets(this.st, this.params, conflictRisk(this.st, baseline, this.params, this.trade, this.cnet, this.pairs));
     initRefugees(this.st, baseline);
-    chronicleYearly(this.st); // establishes milestone levels at t0 without emitting
+    chronicleYearly(this.st); budgetNews(this.st); // establish milestone levels at t0 without emitting
     this.recordHistory();
   }
 
@@ -142,6 +142,7 @@ export class Simulation {
       applyTradeEffects(st, p, this.trade, this.pairs);
       budgetsYearly(st, this.baseline, p, this.rngs.budget, conflictRisk(st, this.baseline, p, this.trade, this.cnet, this.pairs));
       chronicleYearly(st);
+      budgetNews(st);
       this.recordHistory();
     }
   }
@@ -225,7 +226,9 @@ export class Simulation {
     const no = refusal(this, a);
     if (no) return no;
     this.st.orders.push({ ...a, day: this.st.day, after: this.st.branches.length });
+    const before = this.st.events.length;
     ACTIONS[a.k].apply(this, a);
+    for (const e of this.st.events.slice(before)) if (e.c === a.c) e.x = { ...e.x, told: 1 }; // why it happened: somebody said so
     applyTradeEffects(this.st, this.params, this.trade, this.pairs);
     return null;
   }

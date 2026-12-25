@@ -53,6 +53,12 @@ export const taxPlan = (st: WorldState, p: Params, c: number) => st.f.rev0[c] * 
 /** Military spending above the peacetime level that is paid by borrowing. */
 const warBorrowing = (st: WorldState, p: Params, c: number) => p.fiscal.warBorrowed * Math.max(0, st.f.milexShare[c] - st.f.milex0[c]);
 
+/** The balance before interest a government aims for (share of GDP), and what it borrows for a war or a crisis (war). */
+export function spendingGoal(st: WorldState, p: Params, c: number): { goal: number; war: number } {
+  const war = warBorrowing(st, p, c);
+  return { goal: st.f.pb0[c] + p.bohn * (st.f.debt[c] / st.f.gdp[c]) - war, war };
+}
+
 export function labour(st: WorldState, c: number): number {
   return st.f.p1[c] * st.f.lfRate[c] * (1 - st.f.unemp[c] / 100);
 }
@@ -202,7 +208,7 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     const interest = interestRate(p, d, f.debtRatio0[c]) * f.debt[c], D = p.default, shut = f.shutOut[c] > 0;
     // how far the balance is from the one the government aims for, once its tax plans are carried out. After a default
     // nobody lends to it for years: it has to live within its means, and soon
-    const goal = f.pb0[c] + p.bohn * d - warBorrowing(st, p, c), speed = shut ? 1 - Math.exp(-DT / D.adjustYears) : adjust;
+    const { goal } = spendingGoal(st, p, c), speed = shut ? 1 - Math.exp(-DT / D.adjustYears) : adjust;
     const short = (shut ? Math.max(goal, interest / Y) : goal) - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c]);
     f.shutOut[c] = Math.max(0, f.shutOut[c] - DT);
     // what an order fixed stays; the rest has to make up for it. Nobody can order money that lenders refuse

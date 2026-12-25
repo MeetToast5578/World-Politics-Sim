@@ -7,6 +7,7 @@ import { civilFromDays, formatDate } from '../engine/calendar';
 import { LineChart } from './LineChart';
 import { Pyramid } from './Pyramid';
 import { NewsList } from './NewsList';
+import type { NewsContext } from '../engine/describe';
 import { WarList } from './WarList';
 import { CrisisList } from './CrisisList';
 import type { WarInfo, CrisisInfo } from '../worker/protocol';
@@ -21,6 +22,8 @@ interface Props {
   events: SimEvent[];
   name: (c: number) => string;
   weight: (c: number) => number;
+  /** names for the news text */
+  ctx: NewsContext;
   coupRisk: number;
   wars: WarInfo[];
   crises: CrisisInfo[];
@@ -49,7 +52,7 @@ function Src({ o, b }: { o?: Obs; b: Baseline }) {
   return <span className={`src ${o.s === 'IMPUTED' ? 'imputed' : ''}`} title={`${s?.name ?? o.s} (${s?.license ?? ''})`}>{o.s === 'IMPUTED' ? 'estimated' : o.s} {o.y}</span>;
 }
 
-export function CountryPanel({ baseline: b, detail, events, name, weight, coupRisk, wars: allWars, crises: allCrises, startDay, onSelect, onClose }: Props) {
+export function CountryPanel({ baseline: b, detail, events, name, weight, ctx, coupRisk, wars: allWars, crises: allCrises, startDay, onSelect, onClose }: Props) {
   const [tab, setTab] = useState<Tab>('Overview');
   const bc = b.countries[detail.c], f = detail.fields, bf = bc.fields, h = detail.history.series, years = detail.history.years;
   const P = f.p0 + f.p1 + f.p2, gdpPc = f.gdp / P;
@@ -93,7 +96,7 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
             <LineChart label="Income per person" years={years} values={h.gdpPc} fmt={fmtUsd} />
           </div>
           <h3>News from {bc.name}</h3>
-          <NewsList events={events} name={name} ctx={{ org: (o) => b.meta.organisations[o]?.name ?? '?', party: (c) => b.countries[c]?.rulingParty?.name }} weight={weight} onSelect={onSelect} country={detail.c} limit={12} />
+          <NewsList events={events} name={name} ctx={ctx} weight={weight} onSelect={onSelect} country={detail.c} limit={12} />
         </div>
       )}
 
@@ -158,6 +161,7 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
             <LineChart label="Income per person" years={years} values={h.gdpPc} fmt={fmtUsd} />
             <LineChart label="Government debt" years={years} values={h.debtRatio} fmt={(v) => fmtPct(v)} />
           </div>
+          <Budget plan={detail.budget} name={name} hasArmy={!!bf.milexShare} />
         </div>
       )}
 
@@ -237,6 +241,33 @@ function Parliament({ b, detail }: { b: Baseline; detail: CountryDetail }) {
         <ul className="party-key">{order.map((i) => <li key={i} className={(mask >> i) & 1 ? 'gov' : ''}><i style={{ background: PARTY_COLORS[i] }} />{label(i)} <span>{fmtPct(v[i])}</span></li>)}</ul>
       </>}
       <p className="fine">{f.realParty && bc.rulingParty ? `${bc.rulingParty.name} governed at the start (Wikidata). ` : ''}The other parties are simulated families of parties, not real ones: no open dataset covers party systems worldwide.</p>
+    </>
+  );
+}
+
+/** What the state takes in and spends, and the reasons behind it. Shares of the economy. */
+function Budget({ plan: g, name, hasArmy }: { plan: CountryDetail['budget']; name: (c: number) => string; hasArmy: boolean }) {
+  const balance = g.taxes - g.civil - g.army - g.interest, habit = g.army0 / (g.typical * g.danger), pts = (x: number) => `${(Math.abs(x) * 100).toFixed(1)} points`;
+  return (
+    <>
+      <h3>Government budget</h3>
+      <div className="stats">
+        <Stat label="Takes in" value={fmtPct(g.taxes, 1)} note="taxes and other income, of the economy" />
+        <Stat label="Public services" value={fmtPct(g.civil, 1)} note="everything but the army and interest" />
+        <Stat label="Army" value={hasArmy ? fmtPct(g.army, 1) : 'no data'} note={g.army > g.army0 * 1.1 ? `${fmtPct(g.army0, 1)} in peacetime` : undefined} />
+        <Stat label="Balance" value={`${balance < 0 ? '−' : '+'}${fmtPct(Math.abs(balance), 1)}`} note={`after ${fmtPct(g.interest, 1)} interest`} tone={balance < -0.06 ? 'bad' : balance < -0.03 ? 'warn' : undefined} />
+      </div>
+      <h4>Why?</h4>
+      <ul className="plain-list">
+        <li>{g.shutOut > 0 ? `Nobody lends to it for another ${g.shutOut < 1 ? 'few months' : `${Math.ceil(g.shutOut)} years`} after its default, so it has to live on what it takes in.`
+          : g.short > 0.005 ? `It spends more than it can keep up. It wants to improve its balance by ${pts(g.short)}, about a third of it through taxes and the rest through cuts, over several years.`
+          : g.short < -0.005 ? `It has ${pts(g.short)} to spare, and lets spending grow and taxes fall over several years.` : 'Its budget is about where the government wants it.'}</li>
+        {g.forDebt > 0.008 && <li>Its debt makes it save {pts(g.forDebt)} more a year than a government without debt.</li>}
+        {g.war > 0.002 && <li>It borrows {pts(g.war)} for its armies on alert or at war.</li>}
+        {hasArmy && g.army0 > 0 && <li>An average country without enemies spends {fmtPct(g.typical, 1)} on its army.{' '}
+          {g.risk >= 0.005 && g.from >= 0 ? `This one sees a ${fmtPct(g.risk, 1)} chance of armed clashes within a year, most of all with ${name(g.from)}, and spends ${fmtPct(g.danger - 1)} more because of it.` : 'This one sees hardly any danger.'}
+          {habit > 1.15 ? ` By habit it spends ${habit >= 1.95 ? `${habit.toFixed(1)} times as much` : `${fmtPct(habit - 1)} more`}.` : habit < 0.87 ? ` By habit it spends ${fmtPct(1 - habit)} less.` : ''}</li>}
+      </ul>
     </>
   );
 }

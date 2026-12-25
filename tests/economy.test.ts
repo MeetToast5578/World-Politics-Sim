@@ -66,7 +66,7 @@ describe('yearly budgets', () => {
   });
   it('a government that sees more danger spends more on its army, 3% for each point of risk once it believes it', () => {
     const [calm, tense] = [0, 1].map(() => new Simulation(b, { seed: 1 })), c = calm.st.ids.indexOf('POL');
-    for (let y = 0; y < 20; y++) for (const s of [calm, tense]) budgetsYearly(s.st, b, s.params, new Rng(y), s.st.f.risk.map((r, i) => (s === tense && i === c ? calm.st.f.risk[c] + 0.1 : r)));
+    for (let y = 0; y < 20; y++) for (const s of [calm, tense]) budgetsYearly(s.st, b, s.params, new Rng(y), { from: new Int32Array(s.st.n), risk: s.st.f.risk.map((r, i) => (s === tense && i === c ? calm.st.f.risk[c] + 0.1 : r)) });
     const more = Math.log(tense.st.f.milex0[c] / calm.st.f.milex0[c]);
     expect(more).toBeGreaterThan(0.25); expect(more).toBeLessThan(0.31);
   });

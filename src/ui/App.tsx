@@ -275,7 +275,7 @@ export function App() {
         </section>
         <aside className="side" aria-label={frame.detail && selected !== null ? 'Country' : 'World'}>
           {frame.detail && selected !== null
-            ? <CountryPanel key={selected} baseline={baseline} detail={frame.detail} events={events.current} name={name} weight={weight}
+            ? <CountryPanel key={selected} baseline={baseline} detail={frame.detail} events={events.current} name={name} ctx={news} weight={weight}
                 coupRisk={frame.metrics.coupRisk[selected]} wars={frame.wars} crises={frame.crises} startDay={frame.startDay} onSelect={setSelected} onClose={() => setSelected(null)} />
             : <WorldPanel frame={frame} events={events.current} name={name} news={news} weight={weight} onSelect={setSelected} />}
         </aside>
