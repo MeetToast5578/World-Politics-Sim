@@ -69,6 +69,7 @@ describe('elections', () => {
     expect([formatDate(f.nextElection[ix('USA')]), f.termYears[ix('USA')]]).toEqual(['2028-11-07', 4]);
     expect([formatDate(f.nextElection[ix('FRA')]), f.termYears[ix('FRA')]]).toEqual(['2027-04-10', 5]);
     expect(f.nextElection[ix('CHN')]).toBe(-1);
+    expect(Math.floor(f.govYears[ix('RUS')])).toBe(13); // Putin since May 2012
     const held = (id: string) => st.events.some((e) => e.c === ix(id) && (e.k === 'election_won' || e.k === 'election_lost'));
     const war = () => st.wars.some((w) => w.kind === 'interstate' && w.loc === ix('UKR'));
     while (war() && st.day < st.startDay + 3653) { expect(held('UKR')).toBe(false); sim.advanceTo(addMonths(st.day, 1)); }

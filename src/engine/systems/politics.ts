@@ -60,6 +60,7 @@ export function initPolitics(st: WorldState, b: Baseline, p: Params, rng: Rng): 
     f.demo[c] = f.demo0[c] = v('vdemEdi');
     f.regime[c] = Math.round(v('regimeRow'));
     f.approval[c] = 0.5;
+    f.govYears[c] = bc.leader?.since ? (st.day - parseDate(bc.leader.since)) / 365.25 : 0;
     f.legit[c] = f.legit0[c] = f.perf[c] = logistic(0.3 + 1.2 * f.wgiStability[c]);
     f.unrest[c] = f.unrest0[c] = logistic(-1.5 - 1.2 * f.wgiStability[c]);
     f.misery0[c] = misery(st, c);
