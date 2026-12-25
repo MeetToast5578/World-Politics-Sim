@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Simulation } from '../src/engine/sim';
 import { applyTradeEffects, mayJoin, pairOf } from '../src/engine/systems/diplomacy';
+import { civilFromDays } from '../src/engine/calendar';
 import { b, years } from './helpers';
 
 describe('diplomacy', () => {
@@ -20,7 +21,7 @@ describe('diplomacy', () => {
     for (const x of ['JPN', 'TUR', 'PAK', 'TWN']) expect(pact('USA', x)?.pledged).toEqual([id('USA')]);
     expect(pact('USA', 'KOR')?.pledged).toBeUndefined();
   });
-  it('great powers clash over Taiwan about as often as they really do, and only quarrels lead to war', () => {
+  it('great powers clash over Taiwan about as often as they really do', () => {
     // real rates per year, 1990-2021 (ICB 14): China-Taiwan 0.09, USA-China 0.03, all crises 3.75
     let taiwan = 0, usChina = 0, all = 0, drawnIn = 0;
     for (let seed = 1; seed <= 6; seed++) {
@@ -28,7 +29,6 @@ describe('diplomacy', () => {
       years(s, 25);
       for (const e of s.st.events) {
         const is = (x: string, y: string) => [e.c, e.o].includes(id(x)) && [e.c, e.o].includes(id(y));
-        if (e.k === 'war_started') expect(e.x!.grievance).toBeGreaterThan(s.params.conflict.interstate.motive);
         if (e.k !== 'diplomatic_crisis') continue;
         if (e.x!.stepIn) { drawnIn++; continue; }
         all++; if (is('CHN', 'TWN')) taiwan++; if (is('USA', 'CHN')) usChina++;
@@ -37,6 +37,37 @@ describe('diplomacy', () => {
     expect(all / 150).toBeGreaterThan(2); expect(all / 150).toBeLessThan(5.5);
     expect(taiwan / 150).toBeGreaterThan(0.015); expect(taiwan / 150).toBeLessThan(0.25);
     expect(usChina + drawnIn).toBeGreaterThan(0);
+  });
+  it('crises are escalated, settled, given up or fade as in 1990-2021, and every war between states grows out of one', () => {
+    const ends = { war: 0, 1: 0, 2: 0, 3: 0 } as Record<string, number>, lasted: number[] = [];
+    let begun = 0, clashes = 0, joined = 0;
+    for (let seed = 11; seed <= 16; seed++) {
+      const s = new Simulation(b, { seed }), open = new Map<number, { day: number; level: number }>();
+      years(s, 25);
+      for (const e of s.st.events) {
+        const x = e.x ?? {}, k = open.get(x.id);
+        if (e.k === 'diplomatic_crisis' && !x.stepIn) { begun++; open.set(x.id, { day: e.d, level: e.v! }); }
+        if (e.k === 'crisis_escalated') { expect(e.v).toBe(k!.level + 1); k!.level++; }
+        if (e.k !== 'war_started' && e.k !== 'crisis_over') continue;
+        if (e.k === 'war_started') expect(k?.level).toBe(3); // clashes come before war, a crisis before clashes
+        if (k!.level === 3) clashes++;
+        ends[e.k === 'war_started' ? 'war' : e.v!]++; lasted.push(e.d - k!.day); open.delete(x.id);
+      }
+      expect(open.size).toBe(s.st.crises.filter((k) => k.level > 0).length);
+      expect(new Set(s.st.crises.map((k) => pairOf(s.pairs, s.st.n, k.a, k.b))).size).toBe(s.st.crises.length); // one at a time
+      joined += s.st.events.filter((e) => e.k === 'war_joined').length;
+      expect(s.st.events.every((e) => civilFromDays(e.d).d === 1)).toBe(true);
+    }
+    const over = lasted.length, peaceful = over - ends.war;
+    expect(over / begun).toBeGreaterThan(0.85);
+    // ICB: 22% became wars (28% came to serious clashes), 63% came to violence; of the others 20% had a winner, 44% were settled
+    expect(ends.war / over).toBeGreaterThan(0.12); expect(ends.war / over).toBeLessThan(0.33);
+    expect(clashes / over).toBeGreaterThan(0.4); expect(clashes / over).toBeLessThan(0.75);
+    expect(ends[1] / peaceful).toBeGreaterThan(0.1); expect(ends[1] / peaceful).toBeLessThan(0.35);
+    expect(ends[2] / peaceful).toBeGreaterThan(0.3); expect(ends[2] / peaceful).toBeLessThan(0.6);
+    lasted.sort((x, y) => x - y);
+    expect(lasted[over >> 1]).toBeGreaterThan(50); expect(lasted[over >> 1]).toBeLessThan(190); // median 87 days
+    expect(joined).toBeGreaterThan(0);
   });
   it('an unsettled dispute keeps a grievance alive; a claim to a whole country is never settled by compromise', () => {
     const s = new Simulation(b, { seed: 4 }), q = pairOf(s.pairs, s.st.n, id('CHN'), id('TWN'));

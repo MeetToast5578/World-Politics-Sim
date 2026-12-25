@@ -1,9 +1,8 @@
-// Armed conflict: monthly fighting for wars under way, yearly onsets (after diplomacy).
+// Armed conflict: monthly fighting for wars under way, yearly civil-war onsets (after diplomacy).
 //
 // Onset (yearly). Civil conflict: a country-year logit (population, income, electoral autocracy, unrest, religious
-//   polarisation, youth bulge, conflict trap, neighbours at war). Interstate: a pair-year logit over the diplomatic
-//   pair list (a quarrel, contiguity, distrust, democracy, unrest, shared alliance, nuclear deterrence).
-//   Both constants are solved at t0 so the expected world rate equals the UCDP rate of the 34 years before the start.
+//   polarisation, youth bulge, conflict trap, neighbours at war); its constant is solved at t0 so the expected world rate
+//   equals the UCDP rate of the 34 years before the start. Wars between states come out of crises (systems/crises.ts).
 // Fighting (monthly). The score (−1..1) drifts with the balance of strength: military capital × reach (falls with
 //   distance), defenders fight at home with an advantage, a government's strength scales with its legitimacy and
 //   rebels' with unrest. Battle deaths per year are lognormal (a level drawn per war, a monthly AR(1) deviation);
@@ -25,7 +24,7 @@ import { parseDate } from '../calendar';
 import { aggregate, gdpPppPc } from './demography';
 import { youthShare } from './politics';
 import { religionIndices } from './religion';
-import { pairOf, allyFlags, type PairNet } from './diplomacy';
+import { pairOf, type PairNet } from './diplomacy';
 import { seizePower } from './parties';
 import { exclusion, rebelGroup } from './ethnic';
 import { newLeader } from './leaders';
@@ -72,23 +71,21 @@ export function buildConflictNet(b: Baseline): ConflictNet {
 }
 
 /** Military capital, with a floor of 1% of GDP accumulated (SIPRI has no figure for some states at war, e.g. Syria). */
-const effMil = (st: WorldState, p: Params, c: number) => Math.max(st.f.milCap[c], (0.01 * st.f.gdp[c]) / p.milDepreciation);
-const reach = (net: ConflictNet, p: Params, n: number, c: number, loc: number) =>
+export const effMil = (st: WorldState, p: Params, c: number) => Math.max(st.f.milCap[c], (0.01 * st.f.gdp[c]) / p.milDepreciation);
+export const reach = (net: ConflictNet, p: Params, n: number, c: number, loc: number) =>
   c === loc || net.contig[c * n + loc] ? 1 : 1 / (1 + net.dist[c * n + loc] / p.conflict.fight.reachKm);
 
 function emit(st: WorldState, e: Omit<SimEvent, 'd'>) { st.events.push({ d: st.day, ...e }); }
 
-/** Who can attack whom: only over a quarrel (nobody attacks a country it has no history with), and only a land neighbour
- *  unless the attacker is among the largest militaries (power projection). */
-function canAttack(st: WorldState, p: Params, net: ConflictNet): (i: number, j: number, q: number) => boolean {
-  const n = st.n, rank = Array.from({ length: n }, (_, c) => c).sort((x, y) => effMil(st, p, y) - effMil(st, p, x) || x - y);
-  const major = new Uint8Array(n);
-  for (const c of rank.slice(0, p.conflict.interstate.projection)) major[c] = 1;
-  return (i, j, q) => st.pair.grievance[q] > p.conflict.interstate.motive && (net.contig[i * n + j] === 1 || major[i] === 1);
+/** 1 for the largest militaries, the only ones that can fight a country without a shared border (power projection). */
+export function projectors(st: WorldState, p: Params): Uint8Array {
+  const out = new Uint8Array(st.n);
+  for (const c of Array.from({ length: st.n }, (_, k) => k).sort((x, y) => effMil(st, p, y) - effMil(st, p, x) || x - y).slice(0, p.conflict.interstate.projection)) out[c] = 1;
+  return out;
 }
 
 /** 1 for countries fighting an interstate war. */
-function interstateFlags(st: WorldState): Uint8Array {
+export function interstateFlags(st: WorldState): Uint8Array {
   const out = new Uint8Array(st.n);
   for (const w of st.wars) if (w.kind === 'interstate') { for (const c of w.a) out[c] = 1; for (const c of w.b) out[c] = 1; }
   return out;
@@ -113,33 +110,26 @@ function ethnicZ(st: WorldState, k: Params['conflict']['civil'], c: number): num
 }
 
 /** Nuclear umbrella: own arsenal (1) or a nuclear state's promise of defence (0.5). */
-function umbrella(st: WorldState, net: ConflictNet): Float64Array {
+export function umbrella(st: WorldState, net: ConflictNet): Float64Array {
   const u = new Float64Array(st.n);
   for (let c = 0; c < st.n; c++) if (net.nuclear[c]) u[c] = 1;
   for (const t of st.treaties) if (defenders(t).some((m) => net.nuclear[m])) for (const m of t.members) u[m] = Math.max(u[m], 0.5);
   return u;
 }
 
-function interZ(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, q: number, ally: Uint8Array, umb: Float64Array): number {
-  const f = st.f, k = p.conflict.interstate, i = pn.i[q], j = pn.j[q];
-  return k.contiguity * net.contig[i * st.n + j] + k.grievance * Math.log1p(st.pair.grievance[q]) - k.distrust * st.pair.trust[q]
-    - k.democracy * Math.min(f.demo[i], f.demo[j]) - k.alliance * ally[q]
-    - k.nuclear * Math.max(umb[i], umb[j]) + k.unrest * Math.max(f.unrest[i], f.unrest[j]);
-}
-
-/** Additive constant so Σ max·logistic(z + c) equals the target rate. */
-function solveOffset(z: number[], max: number, target: number): number {
+/** Additive constant at which a rate that rises with it reaches the target. */
+export function solveOffset(rate: (c: number) => number, target: number): number {
   let lo = -40, hi = 20;
   for (let it = 0; it < 60; it++) {
     const mid = (lo + hi) / 2;
-    if (z.reduce((s, x) => s + max * logistic(x + mid), 0) > target) hi = mid; else lo = mid;
+    if (rate(mid) > target) hi = mid; else lo = mid;
   }
   return (lo + hi) / 2;
 }
 
 // ------------------------------------------------------------------ init
 
-export function initConflict(st: WorldState, b: Baseline, p: Params, net: ConflictNet, pn: PairNet): void {
+export function initConflict(st: WorldState, b: Baseline, p: Params, net: ConflictNet): void {
   const f = st.f, idx = new Map(b.countries.map((c, k) => [c.id, k])), C = b.meta.conflict;
   for (const a of C.active) {
     const loc = idx.get(a.loc);
@@ -174,14 +164,10 @@ export function initConflict(st: WorldState, b: Baseline, p: Params, net: Confli
     const since = Math.min(st.day, ...st.wars.map((w) => (w.loc === c ? w.start : st.day)));
     f.warUsed[c] = f.warLoad[c] * (1 - Math.exp(-(st.day - since) / 365.25 / p.conflict.damage.adaptYears));
   }
-  // onset constants: expected world rates at t0 equal the UCDP rates
+  // onset constant: the expected world rate at t0 equals the UCDP rate
   const zc: number[] = [];
   for (let c = 0; c < st.n; c++) if (!inCivilWar(st, c) && totalPop(st, c) >= p.conflict.civil.minPop) zc.push(civilZ(st, p, net, c));
-  st.g.offCivil = solveOffset(zc, p.conflict.civil.max, C.civil.onsetsPerYear);
-  // countries fighting an interstate war start no second one, but they count here: their war will end while the offset stays
-  const ally = allyFlags(st, pn), umb = umbrella(st, net), zi: number[] = [], can = canAttack(st, p, net);
-  for (let q = 0; q < pn.i.length; q++) if (can(pn.i[q], pn.j[q], q) || can(pn.j[q], pn.i[q], q)) zi.push(interZ(st, p, net, pn, q, ally, umb));
-  st.g.offWar = solveOffset(zi, p.conflict.interstate.max, p.conflict.interstate.steady * C.interstate.onsetsPerYear);
+  st.g.offCivil = solveOffset((c) => zc.reduce((s, x) => s + p.conflict.civil.max * logistic(x + c), 0), C.civil.onsetsPerYear);
 }
 
 /** warLoad = ln(1 + battle deaths per person-year on the territory / 1e-4). */
@@ -463,6 +449,7 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
   for (let c = 0; c < n; c++) if (home[c] || belligerent[c]) aggregate(st, c);
   updateWarLoad(st);
   const mem = Math.exp(-MONTH / P.memoryYears);
+  for (const k of st.crises) if (k.level >= 2) for (const c of [k.a, k.b]) warBudget[c] = Math.max(warBudget[c], f.milex0[c] + M.crisis);
   for (let c = 0; c < n; c++) {
     f.warMem[c] = home[c] ? 1 : f.warMem[c] * mem;
     const hit = Math.max(0, f.warLoad[c] - f.warUsed[c]) * MONTH;
@@ -477,7 +464,7 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
 
 // ------------------------------------------------------------------ yearly onsets
 
-export function conflictYearly(st: WorldState, p: Params, rng: Rng, net: ConflictNet, pn: PairNet): void {
+export function conflictYearly(st: WorldState, p: Params, rng: Rng, net: ConflictNet): void {
   const f = st.f, P = p.conflict, n = st.n;
   // civil conflicts: every country draws the same numbers whatever happens (keeps branches comparable)
   for (let c = 0; c < n; c++) {
@@ -494,41 +481,31 @@ export function conflictYearly(st: WorldState, p: Params, rng: Rng, net: Conflic
     f.warMem[c] = 1;
     emit(st, { k: 'civil_war_started', c, v: Math.exp(sev), x: { unrest: f.unrest[c], income: gdpPppPc(st, c), regime: f.regime[c], polar: f.relPolar[c], hazard: P.civil.max * logistic(z), group } });
   }
-  // interstate wars
-  const ally = allyFlags(st, pn), umb = umbrella(st, net), fighting = interstateFlags(st), can = canAttack(st, p, net); // one interstate war at a time
-  for (let q = 0; q < pn.i.length; q++) {
-    const u = rng.next(), uSev = rng.normal(), uSub = rng.nextU32();
-    const i = pn.i[q], j = pn.j[q];
-    const ij = can(i, j, q), ji = can(j, i, q);
-    if (fighting[i] || fighting[j] || !(ij || ji)) continue;
-    const z = interZ(st, p, net, pn, q, ally, umb) + st.g.offWar;
-    if (u >= P.interstate.max * logistic(z)) continue;
-    // the attacker: usually whoever started their past clashes, a little more often the stronger
-    const sub = new Rng(uSub), iFirst = sub.next() < logistic(P.interstate.first * pn.first[q] + P.interstate.stronger * Math.log((effMil(st, p, i) + 1e6) / (effMil(st, p, j) + 1e6)));
-    const [att, def] = ij && (iFirst || !ji) ? [i, j] : [j, i];
-    const sev = Math.log(P.deaths.interMedian) + P.deaths.interSd * uSev;
-    const w: War = { id: st.g.warSeq++, kind: 'interstate', a: [att], b: [def], loc: def, start: st.day, goal: net.contig[att * n + def] ? 'territory' : 'government',
-      name: null, sev, lvl: 0, score: 0, occ: 0, held: [], deaths: 0, rate: Math.exp(sev), peak: Math.exp(sev) };
-    emit(st, { k: 'war_started', c: att, o: def, v: Math.exp(sev), x: { trust: st.pair.trust[q], grievance: st.pair.grievance[q], hazard: P.interstate.max * logistic(z) } });
-    // allies who promised it honour defence treaties with a probability rising in trust; members of a treaty with both sides stay out
-    for (const [side, enemy, pJoin] of [[w.b, att, P.allies.join], [w.a, def, P.allies.attackerJoin]] as const) {
-      const lead = side[0], cand = new Set<number>();
-      const bilateral = new Set<number>();
-      for (const t of st.treaties) if (t.members.includes(lead) && !t.members.includes(enemy)) for (const m of defenders(t)) { cand.add(m); if (t.members.length === 2) bilateral.add(m); }
-      for (const m of [...cand].sort((x, y) => x - y)) {
-        const um = sub.next();
-        if (m === att || m === def || w.a.includes(m) || w.b.includes(m) || fighting[m]) continue;
-        const qm = pairOf(pn, n, m, lead), tr = qm >= 0 ? st.pair.trust[qm] : 0;
-        const pm = pJoin * ((1 + tr) / 2) * reach(net, p, n, m, w.loc) * (bilateral.has(m) ? 1 : P.allies.multilateral);
-        if (um < pm) { side.push(m); fighting[m] = 1; emit(st, { k: 'war_joined', c: m, o: enemy, x: { trust: tr, ally: lead } }); }
-      }
+}
+
+/** att goes to war with def. backer: a great power that already stood behind def in the crisis (−1 if none). */
+export function startWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, att: number, def: number, backer: number, rng: Rng, why: Record<string, number>): void {
+  const P = p.conflict, n = st.n, f = st.f, sev = Math.log(P.deaths.interMedian) + P.deaths.interSd * rng.normal(), fighting = interstateFlags(st), q = pairOf(pn, n, att, def);
+  const w: War = { id: st.g.warSeq++, kind: 'interstate', a: [att], b: [def], loc: def, start: st.day, goal: net.contig[att * n + def] ? 'territory' : 'government',
+    name: null, sev, lvl: 0, score: 0, occ: 0, held: [], deaths: 0, rate: Math.exp(sev), peak: Math.exp(sev) };
+  emit(st, { k: 'war_started', c: att, o: def, v: Math.exp(sev), x: { trust: st.pair.trust[q], grievance: st.pair.grievance[q], ...why } });
+  // allies who promised it honour defence treaties with a probability rising in trust; members of a treaty with both sides stay out
+  for (const [side, enemy, pJoin] of [[w.b, att, P.allies.join], [w.a, def, P.allies.attackerJoin]] as const) {
+    const lead = side[0], cand = new Set<number>();
+    const bilateral = new Set<number>();
+    for (const t of st.treaties) if (t.members.includes(lead) && !t.members.includes(enemy)) for (const m of defenders(t)) { cand.add(m); if (t.members.length === 2) bilateral.add(m); }
+    for (const m of [...cand].sort((x, y) => x - y)) {
+      const um = rng.next();
+      if (m === att || m === def || w.a.includes(m) || w.b.includes(m) || fighting[m]) continue;
+      const qm = pairOf(pn, n, m, lead), tr = qm >= 0 ? st.pair.trust[qm] : 0;
+      const pm = ((1 + tr) / 2) * (m === backer ? P.allies.backer : pJoin * reach(net, p, n, m, w.loc) * (bilateral.has(m) ? 1 : P.allies.multilateral));
+      if (um < pm) { side.push(m); fighting[m] = 1; emit(st, { k: 'war_joined', c: m, o: enemy, x: { trust: tr, ally: lead } }); }
     }
-    for (const x of w.a) for (const y of w.b) {
-      const qq = pairOf(pn, n, x, y);
-      if (qq >= 0) { st.pair.grievance[qq] += P.allies.grievance; st.pair.trust[qq] = Math.max(-1, st.pair.trust[qq] - 0.3); }
-    }
-    f.approval[att] = Math.min(0.98, f.approval[att] + P.rally); f.approval[def] = Math.min(0.98, f.approval[def] + P.rally);
-    fighting[att] = fighting[def] = 1;
-    st.wars.push(w);
   }
+  for (const x of w.a) for (const y of w.b) {
+    const qq = pairOf(pn, n, x, y);
+    if (qq >= 0) { st.pair.grievance[qq] += P.allies.grievance; st.pair.trust[qq] = Math.max(-1, st.pair.trust[qq] - 0.3); }
+  }
+  f.approval[att] = Math.min(0.98, f.approval[att] + P.rally); f.approval[def] = Math.min(0.98, f.approval[def] + P.rally);
+  st.wars.push(w);
 }

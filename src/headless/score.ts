@@ -44,7 +44,7 @@ const typicalError = (k: 'gdp' | 'pop' | 'poverty', real: (c: number) => number,
 const logMiss = (sim: number, real: number) => 100 * Math.log(sim / real);
 
 // from today's baseline on: how often things happen
-let countryYears = 0, atRisk = 0, shrinking = 0, broken = 0;
+let countryYears = 0, atRisk = 0, shrinking = 0, broken = 0, drawnIn = 0;
 const events: Record<string, number> = {};
 for (const seed of seeds) {
   const sim = new Simulation(b1, { seed }), y0 = civilFromDays(sim.st.day).y;
@@ -59,7 +59,7 @@ for (const seed of seeds) {
     const st = { ...sim.st, wars: [], orgMember: sim.st.orgMember.map((x) => (x ? 1 : 0)) };
     for (const t of st.treaties) broken += t.members.filter((c) => founders.get(t.id)?.has(c) === false && !mayJoin(st, sim.baseline, c, t)).length;
   }
-  for (const e of sim.st.events) events[e.k] = (events[e.k] ?? 0) + 1;
+  for (const e of sim.st.events) { events[e.k] = (events[e.k] ?? 0) + 1; drawnIn += e.x?.stepIn ?? 0; } // a great power behind one side is part of the same crisis
 }
 const count = (...kinds: string[]) => kinds.reduce((a, k) => a + (events[k] ?? 0), 0), aYear = (...kinds: string[]) => count(...kinds) / (WORLDS * YEARS);
 
@@ -70,7 +70,7 @@ const score: Record<keyof typeof MEASURES, number> = {
   shrinking: (100 * shrinking) / countryYears,
   interstate: aYear('war_started'),
   civil: aYear('civil_war_started'),
-  diplomatic: aYear('diplomatic_crisis'),
+  diplomatic: aYear('diplomatic_crisis') - drawnIn / (WORLDS * YEARS),
   banking: (100 * count('banking_crisis')) / atRisk,
   regime: (100 * count('democratization', 'autocratization')) / countryYears,
   coups: aYear('coup', 'coup_failed'),

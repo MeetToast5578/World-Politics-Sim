@@ -8,7 +8,8 @@ import { LineChart } from './LineChart';
 import { Pyramid } from './Pyramid';
 import { NewsList } from './NewsList';
 import { WarList } from './WarList';
-import type { WarInfo } from '../worker/protocol';
+import { CrisisList } from './CrisisList';
+import type { WarInfo, CrisisInfo } from '../worker/protocol';
 import { fmtNum, fmtPct, fmtUsd } from './format';
 import { GOV_LABELS } from './mapModes';
 import { partyName, PARTY_POS, VOTE_FIELDS } from '../engine/systems/parties';
@@ -22,6 +23,7 @@ interface Props {
   weight: (c: number) => number;
   coupRisk: number;
   wars: WarInfo[];
+  crises: CrisisInfo[];
   startDay: number;
   onSelect: (c: number) => void;
   onClose: () => void;
@@ -47,12 +49,13 @@ function Src({ o, b }: { o?: Obs; b: Baseline }) {
   return <span className={`src ${o.s === 'IMPUTED' ? 'imputed' : ''}`} title={`${s?.name ?? o.s} (${s?.license ?? ''})`}>{o.s === 'IMPUTED' ? 'estimated' : o.s} {o.y}</span>;
 }
 
-export function CountryPanel({ baseline: b, detail, events, name, weight, coupRisk, wars: allWars, startDay, onSelect, onClose }: Props) {
+export function CountryPanel({ baseline: b, detail, events, name, weight, coupRisk, wars: allWars, crises: allCrises, startDay, onSelect, onClose }: Props) {
   const [tab, setTab] = useState<Tab>('Overview');
   const bc = b.countries[detail.c], f = detail.fields, bf = bc.fields, h = detail.history.series, years = detail.history.years;
   const P = f.p0 + f.p1 + f.p2, gdpPc = f.gdp / P;
   const growth = h.gdp.length >= 2 ? h.gdp[h.gdp.length - 1] / h.gdp[h.gdp.length - 2] - 1 : NaN;
   const [unrest, unrestTone] = unrestWord(f.unrest), [appr, apprTone] = approvalWord(f.approval);
+  const crises = allCrises.filter((k) => [k.a, k.b, ...k.back].includes(detail.c));
   const wars = allWars.filter((w) => w.loc === detail.c || w.a.includes(detail.c) || w.b.includes(detail.c));
   const treaties = [...detail.diplomacy.treaties].sort((x, y) => y.members - x.members);
   const summary = `${a(incomeWord(gdpPc))} ${incomeWord(gdpPc)} ${REGIME_WORDS[f.regime].toLowerCase()} of ${fmtNum(P)} people.`
@@ -78,6 +81,7 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, coupRi
       {tab === 'Overview' && (
         <div role="tabpanel">
           {wars.length > 0 && <div className="callout war"><WarList wars={wars} name={name} onSelect={onSelect} startDay={startDay} /></div>}
+          {crises.length > 0 && <div className="callout war"><CrisisList crises={crises} name={name} onSelect={onSelect} /></div>}
           <div className="stats">
             <Stat label="People" value={fmtNum(P)} arrow={trend(h.pop)} />
             <Stat label="Income per person" value={fmtUsd(gdpPc)} arrow={trend(h.gdpPc)} note={incomeWord(gdpPc)} />

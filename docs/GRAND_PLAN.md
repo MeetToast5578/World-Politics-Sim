@@ -577,6 +577,12 @@ still a guess. The scoreboard runs on every pull request.
 **Done when:** tripling the military budget visibly hurts something; China–Taiwan and US–China crises happen at close to
 their real rate; event rates and the scoreboard are no worse than before.
 
+**Done so far.** Crises are now decided month by month: governments threaten, move armies, talk or give in, and every war
+between states starts as a crisis that nobody stopped. The choices are fitted to the 201 pairs of countries in real crises
+since 1990 ([design, section 3.5](DESIGN.md)). In 600 simulated years China and Taiwan have 43 crises (real rate: 56) and one war, and
+Iran and Iraq fight 15 times instead of 41. While checking it I found Australia counted three times over in the data, as the
+world's third-largest economy; it is fixed.
+
 ### Phase 2: the first playable version
 
 - Pick a country, get a briefing, choose ambitions.

@@ -14,7 +14,8 @@ inflation, sector shares, public debt with fiscal reaction and sovereign default
 autocratisation, calibrated to observed base rates; parties and coalition governments, starting from each country's real
 ruling party); international organisations (EU, African Union, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS, SCO) that
 countries join, leave or are suspended from; diplomacy (trust, grievance and threat between countries,
-ATOP defence treaties, sanctions, crises, trade shaped by politics); armed conflict (the 36 conflicts UCDP recorded at
+ATOP defence treaties, sanctions, trade shaped by politics); crises in which governments decide each month whether to
+escalate, talk or give in, fitted to the real crises since 1990; armed conflict (the 36 conflicts UCDP recorded at
 the end of 2025, new civil and interstate wars at UCDP's historical rates, casualties, refugees, war damage, allies,
 military aid, nuclear deterrence, peace deals, ceasefires, annexations of provinces shown on the map, rebel-held
 territory, and new states born from secession); education (adults' years of schooling, children's expected years

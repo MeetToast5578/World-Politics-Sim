@@ -54,9 +54,9 @@ export type Field = (typeof FIELDS)[number];
 /** World-level variables (not per country). */
 // oilLn: log real oil price relative to baseline; oilDln: its last quarterly change; demand: world output relative to trend (log)
 // coupBase and off*: hazard offsets solved at t0 so world event rates match observed base rates
-// offCivil, offWar: armed-conflict onset offsets (same method); warSeq: id of the next war
+// offCivil: civil-conflict onset; offWar: how readily governments escalate a crisis (same method); warSeq, crisisSeq: next ids
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
-export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
+export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'crisisSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
 
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j;
  *  claim: weight of a quarrel no settlement has ended (0 none, 1 a claim to the whole country). */
@@ -86,6 +86,18 @@ export interface War {
   rate: number;             // battle deaths per year, current
   group?: number;           // civil: the ethnic group the rebels recruit from (index into WorldState.groups), −1/absent: none
   peak: number;             // highest yearly rate so far
+}
+
+/** A crisis between two governments (systems/crises.ts). It is decided in January and breaks out on `start`. */
+export interface Crisis {
+  id: number;
+  a: number; b: number;     // a: the side more inclined to press
+  start: number;            // day it breaks out
+  level: number;            // 0 not yet, 1 threats, 2 armies on the move, 3 clashes (the next step is war)
+  months: number;           // months since it broke out
+  over: number;             // the third country it is about, −1 if none
+  back: [number, number];   // the great power standing behind a and behind b, −1 if none
+  seed: number;             // of its own random numbers
 }
 
 /** Single years of age 0..99 plus the open group 100+. */
@@ -127,6 +139,7 @@ export interface WorldState {
   pair: Record<PairField, Float64Array>; // diplomatic relations per pair (allocated once the pair list is built)
   treaties: Treaty[];            // defence treaties, members as country indices
   wars: War[];                   // armed conflicts under way
+  crises: Crisis[];              // crises between governments, under way or about to break out
   refugees: { o: number; h: number; n: number }[]; // refugees by country of origin and host
   newStates: NewState[];         // countries born during the simulation (index = baseline count + position)
   groups: EthnicGroup[];         // ethnic groups (systems/ethnic.ts)
@@ -150,8 +163,8 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const idx = new Map(cs.map((c, i) => [c.id, i]));
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
-    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
-    pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], refugees: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
+    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, crisisSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
+    pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], crises: [], refugees: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),
     provinceOwner: (() => { const ro = new Map(baseline.regions.map((r) => [r.id, r.owner == null ? -1 : idx.get(r.owner) ?? -1])); return Int16Array.from(baseline.provinces.map((p) => ro.get(p.region) ?? -1)); })(),
@@ -177,6 +190,7 @@ export function cloneState(st: WorldState): WorldState {
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, st.pair[k].slice()])) as Record<PairField, Float64Array>,
     treaties: st.treaties.map((t) => ({ ...t, members: t.members.slice(), ...(t.pledged && { pledged: t.pledged.slice() }) })),
     wars: st.wars.map((w) => ({ ...w, a: w.a.slice(), b: w.b.slice(), held: w.held.slice() })),
+    crises: st.crises.map((k) => ({ ...k, back: [...k.back] })),
     refugees: st.refugees.map((r) => ({ ...r })),
     newStates: st.newStates.map((s) => ({ ...s, provinces: s.provinces.slice(), neighbors: s.neighbors.slice() })),
     groups: st.groups.map((g) => ({ ...g, home: g.home.slice() })),
@@ -203,6 +217,7 @@ export function hashState(st: WorldState): string {
   for (const k of PAIR_FIELDS) mix(new Uint8Array(st.pair[k].buffer));
   mix(enc.encode(JSON.stringify(st.treaties)));
   mix(enc.encode(JSON.stringify(st.wars)));
+  mix(enc.encode(JSON.stringify(st.crises)));
   mix(enc.encode(JSON.stringify(st.refugees)));
   mix(enc.encode(JSON.stringify(st.newStates)));
   mix(enc.encode(JSON.stringify(st.groups)));
