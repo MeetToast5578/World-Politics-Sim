@@ -15,9 +15,9 @@ const b0 = loadBaseline('2000'), b1 = loadBaseline(), M = b1.meta, WORLDS = 8, Y
 // Typical error: median over countries of |median world - real|. Simple forecasts: docs/BACKTEST.md.
 const MEASURES = {
   // key: [what, real value, lowest accepted, highest accepted]
-  gdp: ['GDP growth since 2000, typical error (%)', '0 (simple forecast: 24.8)', 0, 32], // 27.0 ± 0.7
+  gdp: ['GDP growth since 2000, typical error (%)', '0 (simple forecast: 26.5)', 0, 32], // 27.0 ± 0.7
   pop: ['Population since 2000, typical error (%)', '0 (simple forecast: 7.9)', 0, 9], // 8.3 ± 0.1
-  poverty: ['Poverty since 2000, typical error (points)', '0 (simple forecast: 12.9)', 0, 4.5], // 2.9 ± 0.3
+  poverty: ['Poverty since 2000, typical error (points)', '0 (simple forecast: 12.7)', 0, 4.5], // 2.9 ± 0.3
   shrinking: ['Country-years with shrinking GDP (%)', 15, 12, 18.5], // 14.9 ± 0.5; real: docs/GRAND_PLAN.md
   interstate: ['Wars between states, new a year', M.conflict.interstate.onsetsPerYear, 0.55, 1.15], // 0.84 ± 0.06; real: UCDP
   civil: ['Civil conflicts, new a year', M.conflict.civil.onsetsPerYear, 3.8, 5.8], // 4.77 ± 0.14; real: UCDP

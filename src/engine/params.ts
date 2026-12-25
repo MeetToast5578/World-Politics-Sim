@@ -119,8 +119,8 @@ export const DEFAULT_PARAMS = {
   cycleOwn: { other: 0.018, amplify: 1.45, least: 0.3, carryOver: 0.5 },
   /** Tail of the falls in output (Tukey's h on the negative half of the shocks; 0 = bell-shaped). Real growth is mostly calm
    *  with rare deep falls (Dupraz, Nakamura & Steinsson 2019, "plucking"). Growth within 157 countries in 2001-2023 (World
-   *  Bank) against the model from 2000: s.d. 3.3 / 3.2, skewness -0.8 / -0.6, kurtosis 4.9 / 3.4, worst 5% of years below
-   *  -4.2% / -4.3%, output falling in 13% / 17% of country-years. Bell-shaped shocks gave -0.1, 2.6 and 21%. */
+   *  Bank) against the model from 2000: s.d. 3.3 / 3.0, skewness -0.8 / -0.5, kurtosis 4.9 / 3.1, worst 5% of years below
+   *  -4.2% / -3.7%, output falling in 13% / 16% of country-years. Bell-shaped shocks gave -0.1, 2.6 and 21%. */
   shockTail: 0.4,
   /** Share of business-cycle innovation variance that is a common world shock. Kose, Otrok & Whiteman (2003) attribute
    *  roughly 10-40% of output-growth variance to a world factor (higher for advanced economies). Assumption: 0.25. */
