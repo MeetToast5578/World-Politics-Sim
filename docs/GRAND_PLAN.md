@@ -579,8 +579,8 @@ their real rate; event rates and the scoreboard are no worse than before.
 
 **Done so far.** Crises are now decided month by month: governments threaten, move armies, talk or give in, and every war
 between states starts as a crisis that nobody stopped. The choices are fitted to the 201 pairs of countries in real crises
-since 1990 ([design, section 3.5](DESIGN.md)). In 600 simulated years China and Taiwan have 43 crises (real rate: 56) and one war, and
-Iran and Iraq fight 15 times instead of 41. While checking it I found Australia counted three times over in the data, as the
+since 1990 ([design, section 3.5](DESIGN.md)). In 600 simulated years China and Taiwan have 37 crises (real rate: 56) and four wars, and
+Iran and Iraq fight 11 times instead of 41. While checking it I found Australia counted three times over in the data, as the
 world's third-largest economy; it is fixed.
 
 Governments also make a budget every January now, the way 151 real governments have since 1990. Before, a surplus or deficit
@@ -592,6 +592,9 @@ There is now one list of 19 actions ([design, section 3.14](DESIGN.md)): taxes, 
 treaties, organisations, threats, crisis choices, wars, peace offers and sharing power with ethnic groups. The engine can already hand
 a country to a player, and orders are saved and replayed. The buttons come in Phase 2. Interest rates, spending by area and
 talks with rebels are still missing.
+
+Every decision now answers "Why?" in the news, with the reasons that made it likelier or less likely, and every country explains
+its budget ([design, section 3.15](DESIGN.md)). That ends Phase 1, except for the missing actions above, which move to Phases 2 and 3.
 
 ### Phase 2: the first playable version
 

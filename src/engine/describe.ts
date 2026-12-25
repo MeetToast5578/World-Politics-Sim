@@ -132,7 +132,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
       return s(`${c} and ${o} settle their dispute`, `They agreed on ${ctx.dispute?.(e.c, e.o!) ?? 'the land one took from the other'}.`);
     case 'sanctions_imposed':
       return s(`${c} imposes ${e.v! >= 1 ? 'broad economic' : 'targeted'} sanctions on ${o}`,
-        [x.coupMemory > 0.3 ? `After a coup in ${o}.` : '', x.allies > 0 ? `${pct(x.allies)} of ${c}'s allies already sanction ${o}.` : '', x.tradeDep > 0.005 ? `Trade worth ${pct(x.tradeDep, 1)} of ${c}'s GDP is at stake.` : ''].filter(Boolean).join(' '));
+        [x.coupMemory > 0.3 ? `After a coup in ${o}.` : x.crackdown > 0.03 ? `After a crackdown on democracy in ${o}: its democracy score fell by ${x.crackdown.toFixed(2)} in a year.` : '', x.allies > 0 ? `${pct(x.allies)} of ${c}'s allies already sanction ${o}.` : '', x.tradeDep > 0.005 ? `Trade worth ${pct(x.tradeDep, 1)} of ${c}'s GDP is at stake.` : ''].filter(Boolean).join(' '));
     case 'un_sanctions_lifted':
       return s(`UN lifts sanctions on ${c}`, x.demo > x.demo0 ? 'After democratic reforms.' : '');
     case 'sanctions_lifted':

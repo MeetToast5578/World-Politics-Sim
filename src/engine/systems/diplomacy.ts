@@ -109,10 +109,10 @@ function relSim(st: WorldState, a: number, c: number): number {
   return aa > 0 && cc > 0 ? ab / Math.sqrt(aa * cc) : 0;
 }
 
-/** Share of a's GDP traded with c (exports + imports), with current GDPs and multipliers. */
-function tradeDep(st: WorldState, trade: TradeNet, net: PairNet, q: number, W: number): number {
-  const [ka] = net.tradeK[q], a = net.i[q];
-  return ka < 0 ? 0 : 2 * exportShare(trade, st.f.gdp, W, a, ka);
+/** Share of c's GDP traded with the other country of pair q (exports + imports), with current GDPs and multipliers. */
+function tradeDep(st: WorldState, trade: TradeNet, net: PairNet, q: number, W: number, c: number): number {
+  const k = net.tradeK[q][c === net.i[q] ? 0 : 1];
+  return k < 0 ? 0 : 2 * exportShare(trade, st.f.gdp, W, c, k);
 }
 
 /** 1 for pairs that share a defence treaty (recomputed whenever treaties may have changed). */
@@ -133,7 +133,7 @@ function driverValues(st: WorldState, p: Params, trade: TradeNet, net: PairNet, 
   const f = st.f, a = net.i[q], c = net.j[q], k = p.diplomacy.trust;
   out[0] = -k.fp * Math.abs(f.fp[a] - f.fp[c]);
   out[1] = -k.ideo * Math.abs(f.demo[a] - f.demo[c]);
-  out[2] = k.trade * Math.log(1 + 10 * tradeDep(st, trade, net, q, W));
+  out[2] = k.trade * Math.log(1 + 10 * Math.min(tradeDep(st, trade, net, q, W, a), tradeDep(st, trade, net, q, W, c)));
   out[3] = ally[q] ? k.ally : 0;
   out[4] = k.rel * (relSim(st, a, c) - 0.5);
   out[5] = -k.grievance * st.pair.grievance[q];
@@ -174,7 +174,7 @@ const SANCTION = ['coup', 'threat', 'grievance', 'trust', 'trade', 'size', 'alli
 function sanctionTerms(st: WorldState, p: Params, trade: TradeNet, net: PairNet, q: number, W: number, s: number, t: number): number[] {
   const ks = p.diplomacy.sanctions, f = st.f;
   return [ks.coup * f.demo[s] * f.coupMem[t], ks.threat * threatOf(st, net, q, s, t), ks.grievance * st.pair.grievance[q], -ks.trust * st.pair.trust[q],
-    -ks.trade * tradeDep(st, trade, net, q, W) * 10, ks.size * Math.log(f.gdp[s] / f.gdp[t]), ks.coalition * allySanctioning(st, net, s, t)];
+    -ks.trade * tradeDep(st, trade, net, q, W, s) * 10, ks.size * Math.log(f.gdp[s] / f.gdp[t]), ks.coalition * allySanctioning(st, net, s, t)];
 }
 
 const PROMISE = ['trust', 'fear', 'region'];
@@ -394,7 +394,7 @@ export function setSanctions(st: WorldState, p: Params, trade: TradeNet, net: Pa
   st.pair[s === a ? 'sancIJ' : 'sancJI'][q] = intensity;
   if (!lifted) st.pair.grievance[q] += P.grievanceAdd;
   emit(st, { k: lifted ? 'sanctions_lifted' : 'sanctions_imposed', c: s, o: t, ...(!lifted && { v: intensity }), x: { ...relation(st, net, q, a, c),
-    ...(!lifted && { coupMemory: st.f.coupMem[t], allies: allySanctioning(st, net, s, t), tradeDep: tradeDep(st, trade, net, q, W) }), ...why } });
+    ...(!lifted && { coupMemory: st.f.coupMem[t], crackdown: Math.max(0, st.f.demoPrevY[t] - st.f.demo[t]), allies: allySanctioning(st, net, s, t), tradeDep: tradeDep(st, trade, net, q, W, s) }), ...why } });
 }
 export const sanctionsBy = (st: WorldState, net: PairNet, s: number, t: number): number => { const q = pairOf(net, st.n, s, t); return q < 0 ? 0 : st.pair[s === net.i[q] ? 'sancIJ' : 'sancJI'][q]; };
 

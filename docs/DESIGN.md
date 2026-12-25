@@ -332,7 +332,7 @@ sanction pairs, pairs with a conflict history and all pairs among the 12 largest
 (`systems/diplomacy.ts`, weights in `params.ts`):
 
 ```
-trust      → tanh(0.9 − 0.35·|UN-voting gap| − 0.5·|democracy gap| + 0.5·ln(1 + 10·trade dependence)
+trust      → tanh(0.9 − 0.35·|UN-voting gap| − 0.5·|democracy gap| + 0.5·ln(1 + 10·trade dependence of the less dependent)
                   + 0.8·[same defence treaty] + 0.4·(religious similarity − ½) − 0.5·grievance − 0.6·sanctions)
              relaxes over ~5 years; initial trust is the same formula at baseline
 grievance  initial: conflict history (COW MIDs to 2014, UCDP interstate conflicts 2015-2023), each dispute-year
@@ -400,15 +400,15 @@ strength, the unrest and the chance the government gave it, which is what the ne
 
 | 24 worlds × 25 years | Model | ICB 1990-2021 |
 |---|---|---|
-| crises a year | 3.5 | 3.75 |
-| no violence / clashes / war | 46 / 31 / 23% | 37 / 35 / 28% (serious clashes or war; by UCDP's threshold 22%) |
-| ends without war: one side wins / settled / fades | 16 / 48 / 36% | 20 / 44 / 36% |
-| the stronger side wins, when one does | 82% | clearly stronger: almost always |
-| length in days, q25/q50/q75/q90 | 61/121/210/334 | 20/87/219/412 |
-| wars in 600 years: China-Taiwan, Iran-Israel, Iran-Iraq, N.-S. Korea | 1, 2, 15, 38 | |
+| crises a year | 3.6 | 3.75 |
+| no violence / clashes / war | 45 / 31 / 24% | 37 / 35 / 28% (serious clashes or war; by UCDP's threshold 22%) |
+| ends without war: one side wins / settled / fades | 15 / 46 / 39% | 20 / 44 / 36% |
+| the stronger side wins, when one does | 83% | clearly stronger: almost always |
+| length in days, q25/q50/q75/q90 | 61/121/213/335 | 20/87/219/412 |
+| wars in 600 years: China-Taiwan, Iran-Israel, Iran-Iraq, N.-S. Korea | 4, 2, 11, 25 | |
 
-What it still gets wrong: crises move once a month, so none lasts a few days; and the two Koreas come to blows about once
-in 16 years, more often than since 1990.
+What it still gets wrong: crises move once a month, so none lasts a few days; and the two Koreas go to war about once
+in 24 years, more often than since 1990.
 
 **Findings and limits.** The 2001-2018 alliance base rates include post-Cold-War enlargement waves and post-Soviet
 realignments. Today's data offer few candidates that meet the conditions, so the calibrated hazards cannot reach those
@@ -698,6 +698,32 @@ Two rules are assumptions: an attacker does not talk in the first three months, 
 occupied land unless it has lost. The fear needed to accept a pact is measured: in 90% of today's two-country pacts, the
 more threatened partner feels a threat of at least 0.08. Not there yet: talks with rebels, interest rates, spending by
 area, and a price for breaking a promise. Military aid still follows trust, for a player's country too.
+
+### 3.15 Why? [implemented]
+
+A decision is a sum of terms, each adding to its log-odds. The same terms go into the event as its reasons, so the news can't
+give a reason that did not count. Open a story to see them, strongest first: "a history of conflict, 3.8× likelier".
+Terms under a factor of 1.2 are left out, and at most five are shown.
+
+| Decision | Reasons kept |
+|---|---|
+| a crisis breaks out | claim to land, quarrel over a third country, conflict history, trust, unrest, democracy |
+| a side escalates, up to war | common border, conflict history, unrest, claim, nuclear weapons, who wants change, plus the chance that month |
+| a side gives in | balance of armies, claim, nuclear weapons, voters, plus the chance that month |
+| sanctions | coup, crackdown on democracy, threat, conflict history, trust, trade at stake, size, allies already doing it |
+| pacts; joining or leaving a treaty | trust, fear and of whom, closeness |
+| army budget changes by half | the danger of clashes now and before, with whom most of all, and how much of the change that explains |
+| public services cut by 15% | debt, default, army costs, tax rises |
+| joining a war, organisations, ethnic groups, defaults | the numbers behind them, in a sentence |
+
+What a player ordered says "on your orders" instead of giving a chance. Every country also has a "Government budget"
+section (Economy tab) with what the ministers are aiming for and why. This part only explains: with and without it, 40
+years in three worlds are identical.
+
+It found a mistake at once. Trade dependence was that of whichever country came first in the list, so the USA seemed to risk
+3.9% of its GDP by sanctioning Ethiopia. Sanctions now look at the sender's own trade, and trust at the less dependent of
+the two countries (an assumption). The scoreboard stays within its ranges on 16 worlds; wars and crises are in the
+table of section 3.5.
 
 ### 3.8 Optional narrative layer
 
