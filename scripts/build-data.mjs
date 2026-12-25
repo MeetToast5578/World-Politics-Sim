@@ -1019,6 +1019,8 @@ async function main() {
   const countries = entityIds.map((id) => {
     const members = regions.filter((r) => r.owner === id);
     const core = members.find((r) => r.dataCode === id) || members.find((r) => r.homepart) || members[0];
+    // empty territories that carry their owner's code (Ashmore and Cartier Islands: AUS) have no data of their own
+    for (const m of members) if (m !== core && m.dataCode === core.dataCode) m.dataCode = null;
     const sov = Object.values(sovCore).find((s) => s.code === id);
     const status = members.map((m) => ENTITY_OVERRIDE[m.id]?.status).find(Boolean) || STATUS_BY_SOV[feats[core.idx].properties.SOV_A3] || 'recognized';
     return {
