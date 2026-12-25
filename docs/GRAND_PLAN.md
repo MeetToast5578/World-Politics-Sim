@@ -1,6 +1,7 @@
 # Grand plan: the most believable world simulator, and a game where you run a country
 
-*Written 25 December 2026. Nothing in this plan is built yet. It continues [REALISM_PLAN.md](REALISM_PLAN.md), which
+*Written 25 December 2026. Phase 0 has started: the first four faults are fixed ([section 3](#3-where-the-simulator-stands-today)).
+The rest isn't built yet. It continues [REALISM_PLAN.md](REALISM_PLAN.md), which
 lists the realism steps already finished.*
 
 ## 1. The plan in one page
@@ -80,7 +81,7 @@ I read all the code, ran the tests, and ran 20 simulated worlds for 30 years eac
 | Problem | What I measured | Why it matters |
 |---|---|---|
 | **The levers aren't connected** | Tripling Turkey's military budget costs nothing. Raising taxes by 10% of GDP changes nothing. | There's no game until this is fixed |
-| **Great powers never clash** | No US–China or China–Taiwan crisis in 600 simulated years. The real China–Taiwan rate would give about 47. | The biggest risk in the real world is missing |
+| **Great powers never clash** | No US–China or China–Taiwan crisis in 600 simulated years. The real China–Taiwan rate would give about 56. | The biggest risk in the real world is missing |
 | **The same wars every time** | 273 wars started, among only 51 pairs of countries. Russia–Ukraine restarted 31 times, Iran–Iraq 29. | Old disputes drive wars; current interests don't |
 | **Odd alliances** | Syria joins the Gulf states' defence pact 40 times. Norway joins the EU's defence clause without joining the EU. | Nobody checks who may join what |
 | **Permanent shocks barely spread** | Cut China's productivity by 30% for good, and the rest of the world loses 0.05% after three years | No goods, no commodity prices, no supply chains |
@@ -91,6 +92,23 @@ I read all the code, ran the tests, and ran 20 simulated worlds for 30 years eac
 | **Poor data for some key places** | 83% of Taiwan's figures are regional guesses. North Korea and Taiwan have no military. | Taiwan is one of the most important places on the map |
 | **An old start** | Data to 2023, with Biden, Sunak and Scholz in office | The world has moved on |
 | **Not much happens to you** | A typical country sees 2 events a year | Too quiet to play |
+
+**Fixed since this was written** (same day; same 20 worlds of 30 years unless noted)
+
+| Problem | Before | After | Real world |
+|---|---|---|---|
+| Raising US taxes by 10% of GDP | No effect | GDP −3.3% in the first quarter, approval −3.5 points; debt 30 points of GDP lower after five years | GDP falls [in the short run](https://www.imf.org/external/pubs/ft/tnm/2014/tnm1404.pdf) |
+| Tripling the US army | Free | Debt +19 points of GDP and civil spending −5.5 points after five years | Not compared |
+| China–Taiwan crises | 0 | 31 | About 56 at the 1990–2021 rate |
+| US–China crises | 0 | 28 | About 19 |
+| US–Russia crises | 0 | 10 | About 75: still far too few |
+| US–Japan alliance | Missing | In place, with who protects whom | In place |
+| China loses 30% of its productivity for good | Rest of the world −0.05% after three years | −2.3%; 0.24% of world output for each 1% | [0.23%](https://www.imf.org/en/Publications/WP/Issues/2016/12/31/China-s-Slowdown-and-Global-Financial-Market-Volatility-Is-World-Growth-Losing-Out-43791) |
+| The same wars every time | 273 wars, 51 pairs, Russia–Ukraine 31 times | 333 wars, 75 pairs, Russia–Ukraine twice | Not compared |
+| Armies missing | 41 countries, North Korea and Taiwan among them | 32, almost all very small states | |
+| Country-years with shrinking GDP | 25% | 19.5% (5 worlds) | 15% |
+
+The price: the typical GDP error of the 2000 to 2023 test rose from 26.7% to 27.6%.
 
 **The most encouraging test.** I gave Turkey three more years of schooling and ran 24 worlds with and without it. The
 effect on GDP after five years was +0.19% every time. Between different worlds, luck alone moves Turkey's GDP by about
@@ -502,17 +520,17 @@ and no change may make it worse without a written reason.
 
 | # | What we compare | Real figure or simple forecast to beat | Today |
 |---|---|---|---|
-| 1 | GDP after 23 years (2000 to 2023), typical error | 24.8% (assume world-average growth) | 30.0%; 26.7% with [PR 16](https://github.com/MeetToast5578/World-Politics-Sim/pull/16) |
-| 2 | Share of real outcomes inside our 80% band | 80% | 36%; 44% with PR 16 |
-| 3 | Share of country-years with shrinking GDP | 15% | 25% |
+| 1 | GDP after 23 years (2000 to 2023), typical error | 24.8% (assume world-average growth) | 27.6% (30.0% before [PR 16](https://github.com/MeetToast5578/World-Politics-Sim/pull/16)) |
+| 2 | Share of real outcomes inside our 80% band | 80% | 44% |
+| 3 | Share of country-years with shrinking GDP | 15% | 19.5% |
 | 4 | Population after 23 years, typical error | 7.9% (constant growth) | 7.8% |
 | 5 | Democracy score error | 0.06 (assume no change) | 0.09 |
-| 6 | Crises between major powers | 0.16 a year (1990–2021) | almost none |
-| 7 | All international crises; share that become full wars | 3.75 a year; 7.5% | 3.0 a year |
+| 6 | Crises between major powers | 0.16 a year (1990–2021) | 0.07 a year |
+| 7 | All international crises; share that become full wars | 3.75 a year; 7.5% | 3.5 a year; share not measured |
 | 8 | Coup attempts | 2.2 a year in the 2010s, 3.3 in 2020–25 | 1.9 a year |
 | 9 | War sizes | Many small wars, a few huge ones, with a [known pattern](https://arxiv.org/html/2503.03945v1) | not measured |
 | 10 | Battle deaths by country and month | Repeating the last 12 months, which won the [ViEWS forecasting contest](https://viewsforecasting.org/leaderboard/) | not measured |
-| 11 | How a slump in China spreads | 0.2–0.5% of world output for each 1% | about 0.03% |
+| 11 | How a slump in China spreads | 0.2–0.5% of world output for each 1% | 0.24% |
 | 12 | Live questions on forecasting sites | The sites' own odds | not measured |
 
 **An honest claim to aim for** is "beats simple forecasts on most of twelve measures, with odds you can trust". Nobody can
@@ -631,20 +649,20 @@ I've marked what I'd do. If you just say "go", I'll follow these.
 
 ## Appendix A: what to fix first
 
-Found by running the simulator and then traced to the code.
+Found by running the simulator and then traced to the code. ✅ = fixed on 25 December 2026; line numbers are from before.
 
 | Fault | Where | Fix |
 |---|---|---|
-| Taxes and spending have no effect | `systems/economy.ts:143-147`: spending is set to revenue minus a fixed balance | A real budget with effects on growth, services and mood |
-| Military spending is free | `systems/economy.ts:156`: it builds the army but isn't in the budget | Make it a budget line |
-| Great powers can't have crises | `systems/diplomacy.ts:214`: countries must be close | Reach and promises (section 6) |
-| Old grudges drive wars | `systems/conflict.ts:79-86` | A current motive: territory, regime, fear, an ally |
+| ✅ Taxes and spending have no effect | `systems/economy.ts:143-147`: spending is set to revenue minus a fixed balance | A real budget with effects on growth, services and mood |
+| ✅ Military spending is free | `systems/economy.ts:156`: it builds the army but isn't in the budget | Make it a budget line |
+| ✅ Great powers can't have crises | `systems/diplomacy.ts:214`: countries must be close | Reach and promises (section 6) |
+| ✅ Old grudges drive wars | `systems/conflict.ts:79-86` | A current motive: territory, regime, fear, an ally |
 | The stronger side always attacks | `systems/conflict.ts:515-516` | The side that wants change attacks; the target may be the stronger one |
-| Anyone can join a pact | `systems/diplomacy.ts:229-243` | Membership rules by organisation and region |
-| US treaties with Japan, Pakistan and Turkey are dropped | `scripts/build-data.mjs:250` keeps only those who promise to defend | Keep every member, and store who protects whom |
+| ✅ Anyone can join a pact | `systems/diplomacy.ts:229-243` | Membership rules by organisation and region |
+| ✅ US treaties with Japan, Pakistan and Turkey are dropped | `scripts/build-data.mjs:250` keeps only those who promise to defend | Keep every member, and store who protects whom |
 | Refugees never return, and those from islands disappear | `systems/conflict.ts:452-458` | Return flows; routes by sea |
 | Random election dates and leanings | `systems/politics.ts:68-69` | Real dates and parties |
-| 41 countries have no military, North Korea and Taiwan among them | `systems/economy.ts:59-60` treats missing as zero | Other sources, and say "unknown" where none exist |
+| ✅ (32 small ones left) 41 countries have no military, North Korea and Taiwan among them | `systems/economy.ts:59-60` treats missing as zero | Other sources, and say "unknown" where none exist |
 | The Gaza war counts as a civil war inside Israel, so a second Palestine appears in about a quarter of runs | Conflict data import | Treat it as a war between Israel and Palestinian armed groups |
 | Rebuilding the data fails today | Two sources now refuse the script. The alliance site works with a normal request header; Harvard's Dataverse was refusing everything on 25 December | Fix the header, keep our own copies |
 | The map can't be moved by touch | Only mouse events are handled | Touch gestures |

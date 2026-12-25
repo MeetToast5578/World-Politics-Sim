@@ -93,7 +93,7 @@ export function extendPairs(net: PairNet, b: Baseline, trade: TradeNet, n: numbe
 
 /** Grow every per-country array of the state by one country, copying the parent's values (people and territory
  *  are moved by the caller); append `pairs` neutral pair entries (the parent pair hostile). */
-export function growState(st: WorldState, ns: NewState, parent: number, net: PairNet, pairs: number): void {
+export function growState(st: WorldState, p: Params, ns: NewState, parent: number, net: PairNet, pairs: number): void {
   const n0 = st.n, n = n0 + 1, c = n0, R = st.nRel;
   for (const k of FIELDS) { const a = new Float64Array(n); a.set(st.f[k]); a[c] = st.f[k][parent]; st.f[k] = a; }
   const co = new Float64Array(n * 2 * AGES); co.set(st.cohorts); st.cohorts = co;
@@ -111,6 +111,7 @@ export function growState(st: WorldState, ns: NewState, parent: number, net: Pai
     const t = other === parent ? -0.6 : 0;
     st.pair.trust[q] = st.pair.trust0[q] = t;
     st.pair.grievance[q] = other === parent ? 2 : 0;
+    st.pair.claim[q] = other === parent ? p.diplomacy.disputes.lost : 0;
   }
   const grow8 = (a: Uint8Array) => { const o = new Uint8Array(n * st.nOrg); o.set(a); return o; }; // a new state belongs to nothing yet
   st.orgMember = grow8(st.orgMember); st.orgMember0 = grow8(st.orgMember0);

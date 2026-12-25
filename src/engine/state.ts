@@ -57,8 +57,9 @@ export type Field = (typeof FIELDS)[number];
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
 export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'warSeq', 'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
 
-/** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j. */
-export const PAIR_FIELDS = ['trust', 'trust0', 'grievance', 'sancIJ', 'sancJI'] as const;
+/** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j;
+ *  claim: weight of a quarrel no settlement has ended (0 none, 1 a claim to the whole country). */
+export const PAIR_FIELDS = ['trust', 'trust0', 'grievance', 'claim', 'sancIJ', 'sancJI'] as const;
 export type PairField = (typeof PAIR_FIELDS)[number];
 /** pledged: the members who promise to defend the others; absent when all of them do (one-sided: the USA for Japan). */
 export interface Treaty { id: string; label: string | null; members: number[]; since: number; pledged?: number[] }

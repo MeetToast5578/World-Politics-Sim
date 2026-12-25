@@ -112,4 +112,5 @@ docs/                    design document and data sources
 Data: Natural Earth countries, provinces and populated places (public domain), Wikidata province populations (CC0), World Bank (CC BY 4.0), IMF DataMapper (attribution), Wikidata (CC0),
 V-Dem via Our World in Data (CC BY-SA 4.0), World Religion Project, MIDs and COW codes via Correlates of War and ATOP
 (research use with citation), UN voting ideal points (CC0), UCDP/PRIO armed conflicts and UCDP battle-related deaths
-(CC BY 4.0), the SIPRI Yearbook's list of nuclear-armed states.
+(CC BY 4.0), the SIPRI Yearbook's list of nuclear-armed states, military budgets missing there from SIPRI (Taiwan) and the US State
+Department (North Korea), and a hand-made list of open disputes.

@@ -226,12 +226,24 @@ export const DEFAULT_PARAMS = {
     powers: 12,            // the largest military powers are all paired with each other
     trustYears: 5,         // trust adjusts toward its drivers over ~5 years (assumption)
     grievanceYears: 15,    // grievances fade slowly: decades-old conflicts still weigh (assumption)
+    /** Quarrels no settlement has ended (baseline list): grievance never fades below floor × weight. settle: yearly
+     *  chance of a settlement at neutral trust and weight 0, × (1 + trust)(1 − weight): a claim to a whole country does
+     *  not end in a compromise. lost: weight of the quarrel left by annexed land or a breakaway state. All assumptions. */
+    disputes: { floor: 1.5, settle: 0.02, lost: 0.5 },
     friendShoring: 0.3,    // bilateral trade × e^(0.3·Δtrust) (political relations shape trade; magnitude assumption)
     /** Trust = tanh(c + Σ drivers). Weights are assumptions; UN-voting distance is the dominant term because it is
      *  the best observed proxy of foreign-policy alignment (Bailey, Strezhnev & Voeten 2017). */
     trust: { c: 0.9, fp: 0.35, ideo: 0.5, trade: 0.5, ally: 0.8, rel: 0.4, grievance: 0.5, sanctions: 0.6 },
-    /** Crises: world rate ≈ 4 a year (International Crisis Behavior project order of magnitude since 1990). */
-    crisis: { perYear: 4, max: 0.3, threat: 6, grievance: 2, trust: 2, unrest: 2, grievanceAdd: 0.4, trustLoss: 0.15 },
+    /** Crises: 120 in the 32 years 1990-2021 (International Crisis Behavior project 14), of which 14% between a great power
+     *  and a distant country. The weights are a Poisson fit of the crises of 2001-2021 on what the model knows about each
+     *  pair in 2000 and 2010; fitted on 2001-10 alone, the 40 pairs it calls riskiest have 65% of the crises of 2011-21
+     *  (35% with the hand-set weights used before). Caveat: the list of disputes was written with hindsight, so `claim` is
+     *  probably somewhat too high. near: nearness; claim: weight of an unsettled dispute between them; via: of one with a
+     *  country the other side has promised to defend; grievance: of ln(1 + grievance); democracy: of the less democratic
+     *  side's index. stepIn: chance that the strongest great power pledged to defend one side is drawn in
+     *  (the USA was in 6 of the 22 crises Taiwan, South Korea, Japan, the Philippines and Turkey had with outsiders). reach:
+     *  nearness of a distant country to a great power (one of the `powers`) with a quarrel. */
+    crisis: { perYear: 3.75, reach: 0.5, near: 1.7, claim: 3.2, via: 1.8, grievance: 0.2, trust: 1, unrest: 1, democracy: 3.8, stepIn: 0.27, grievanceAdd: 0.4, trustLoss: 0.15 },
     /** Sanctions: new directed episodes per year (assumption, order of magnitude of the Global Sanctions Data Base,
      *  which counts a multilateral package once; here every sender counts); lifting ≈ 12%/yr at neutral trust;
      *  trade cut 60% for comprehensive measures (EU-Russia trade fell ~60% in 2021-23); productivity cost up to
@@ -293,14 +305,18 @@ export const DEFAULT_PARAMS = {
       // group that lost power within downgradedYears; territorial: P(war over territory) with / without an excluded
       // group that has a homeland (UCDP 1990-2023: about half of civil conflicts are over territory)
       powerless: 1.0, discriminated: 2.5, downgraded: 1.0, downgradedYears: 10, territorial: [0.65, 0.3] },
-    /** Interstate onset (pair-year logit; Bremer 1992 "dangerous dyads", Russett & Oneal 2001): contiguity,
-     *  joint democracy, grievance (rivalry), distrust, power parity, shared alliance, nuclear deterrence. Saturates at
-     *  max per pair-year: even enduring rivalries (India-Pakistan) fight a few times per half-century. */
-    interstate: { max: 0.08, contiguity: 2, jointDemocracy: 1.5, grievance: 1.2, distrust: 2, parity: 0.8, alliance: 1.2, nuclear: 2.5, unrest: 1,
-      /** Only the largest militaries project force: countries without a land border fight only if one of them
-       *  ranks among the top `projection` by military capital and the pair has a quarrel (grievance above
-       *  distantGrievance, from past disputes or crises). */
-      projection: 15, distantGrievance: 0.3 },
+    /** Interstate onset (pair-year logit): contiguity, ln(1 + grievance), distrust, democracy of the less democratic side
+     *  and unrest from a Poisson fit of the 65 deadly clashes between states of 2001-2014 (COW MID 4.03) on what the
+     *  model knows about each pair in 2000. Being equally strong had no effect there. Shared alliance and nuclear
+     *  deterrence are assumptions (Bremer 1992, Russett & Oneal 2001): they stop wars more than clashes. Saturates at max
+     *  per pair-year: even enduring rivalries (India-Pakistan) fight a few times per half-century. steady: the first year's
+     *  rate as a multiple of UCDP's 0.5 a year: the start is tenser than what follows, and the average over the next 30
+     *  years should match (measured with 1: 0.33 a year). */
+    interstate: { max: 0.08, steady: 1.5, contiguity: 3, democracy: 2.6, grievance: 1.3, distrust: 0.35, alliance: 1.2, nuclear: 2.5, unrest: 2.3,
+      /** Wars need a quarrel: a grievance above motive, from an open dispute, a past conflict or a recent crisis. Only the
+       *  largest militaries project force: countries without a land border fight only if one of them ranks among the top
+       *  `projection` by military capital. */
+      projection: 15, motive: 0.3 },
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
      *  and tails by the ensemble test. */
     duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },

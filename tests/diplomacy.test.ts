@@ -21,6 +21,31 @@ describe('diplomacy', () => {
     for (const x of ['JPN', 'TUR', 'PAK', 'TWN']) expect(pact('USA', x)?.pledged).toEqual([id('USA')]);
     expect(pact('USA', 'KOR')?.pledged).toBeUndefined();
   });
+  it('great powers clash over Taiwan about as often as they really do, and only quarrels lead to war', () => {
+    // real rates per year, 1990-2021 (ICB 14): China-Taiwan 0.09, USA-China 0.03, all crises 3.75
+    let taiwan = 0, usChina = 0, all = 0, drawnIn = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = new Simulation(b, { seed });
+      years(s, 25);
+      for (const e of s.st.events) {
+        const is = (x: string, y: string) => [e.c, e.o].includes(id(x)) && [e.c, e.o].includes(id(y));
+        if (e.k === 'war_started') expect(e.x!.grievance).toBeGreaterThan(s.params.conflict.interstate.motive);
+        if (e.k !== 'diplomatic_crisis') continue;
+        if (e.x!.stepIn) { drawnIn++; continue; }
+        all++; if (is('CHN', 'TWN')) taiwan++; if (is('USA', 'CHN')) usChina++;
+      }
+    }
+    expect(all / 150).toBeGreaterThan(2); expect(all / 150).toBeLessThan(5.5);
+    expect(taiwan / 150).toBeGreaterThan(0.015); expect(taiwan / 150).toBeLessThan(0.25);
+    expect(usChina + drawnIn).toBeGreaterThan(0);
+  });
+  it('an unsettled dispute keeps a grievance alive; a claim to a whole country is never settled by compromise', () => {
+    const s = new Simulation(b, { seed: 4 }), q = pairOf(s.pairs, s.st.n, id('CHN'), id('TWN'));
+    years(s, 60);
+    expect(s.st.pair.claim[q]).toBe(1);
+    expect(s.st.pair.grievance[q]).toBeGreaterThanOrEqual(0.99 * s.params.diplomacy.disputes.floor);
+    expect(s.st.events.some((e) => e.k === 'dispute_settled')).toBe(true);
+  });
   it('sanctions reduce bilateral trade; lifting them restores it', () => {
     const s2 = new Simulation(b, { seed: 2 });
     const q = pairOf(s2.pairs, s2.st.n, id('USA'), id('CUB'));
@@ -39,7 +64,8 @@ describe('diplomacy', () => {
       years(s3, 1);
       const news = s3.st.events.slice(seen);
       for (const [i, e] of news.entries()) if (e.k === 'alliance_joined') {
-        if (news.slice(i).some((x) => x.k === 'org_suspended' && x.c === e.c)) continue; // allowed when it joined, suspended since
+        // allowed when it joined, suspended or invaded since
+        if (news.slice(i).some((x) => (x.k === 'org_suspended' && x.c === e.c) || (x.k === 'war_started' && x.o === e.c))) continue;
         const t = s3.st.treaties.find((t) => t.members.includes(e.c) && t.members.length >= 3 && mayJoin(s3.st, s3.baseline, e.c, t));
         expect(t, `${s3.st.ids[e.c]} may not join`).toBeDefined();
       }

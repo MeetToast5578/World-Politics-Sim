@@ -1,6 +1,6 @@
 // Shape of public/data/baseline.json (produced by scripts/build-data.mjs).
 
-export type SourceId = 'NE' | 'WDI' | 'WGI' | 'IMF' | 'WD' | 'NE_EST' | 'IMPUTED' | 'DERIVED' | 'VDEM' | 'WRP' | 'PROXY' | 'CIA_WFB' | 'ATOP' | 'UNGA' | 'CURATED' | 'UCDP' | 'SIPRI' | 'ORGS' | 'FLAGS' | 'HDR' | 'HCI' | 'EPR' | 'WPP' | 'ARCHIGOS' | 'IMF_IMTS' | 'GFDD';
+export type SourceId = 'NE' | 'WDI' | 'WGI' | 'IMF' | 'WD' | 'NE_EST' | 'IMPUTED' | 'DERIVED' | 'VDEM' | 'WRP' | 'PROXY' | 'CIA_WFB' | 'ATOP' | 'UNGA' | 'CURATED' | 'UCDP' | 'SIPRI' | 'ORGS' | 'FLAGS' | 'HDR' | 'HCI' | 'EPR' | 'WPP' | 'ARCHIGOS' | 'IMF_IMTS' | 'GFDD' | 'WMEAT';
 
 /** A sourced observation: value, reference year, source. */
 export interface Obs { v: number; y: number; s: SourceId }
@@ -79,6 +79,8 @@ export interface Baseline {
       foreignPolicy: { slopeOnDemocracy: number; r2: number; n: number };
       /** Initial grievance per pair from conflict history (MIDs to 2014, UCDP interstate conflicts after). */
       grievances: { a: string; b: string; g: number }[];
+      /** Quarrels no settlement has ended. w: 1 a claim to the whole country (or its existence), 0.5 contested, 0.25 dormant. */
+      disputes: { a: string; b: string; w: number; since: number; over: string }[];
     };
     /** UCDP armed conflicts: those under way at the reference year, and observed rates over the 34 years before it. */
     /** UN WPP 2024 medium-variant projections per country (validation only; the simulation never reads them) */

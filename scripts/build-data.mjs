@@ -56,7 +56,8 @@ const SOURCES = {
   MID: { name: 'Correlates of War Dyadic Militarized Interstate Disputes 4.03 (to 2014)', url: 'https://correlatesofwar.org/data-sets/mids/', license: 'Free for research use with citation (COW terms)' },
   UCDP: { name: 'UCDP/PRIO Armed Conflict Dataset v26.1 and UCDP Battle-Related Deaths Dataset v26.1', url: 'https://ucdp.uu.se/downloads/', license: 'CC BY 4.0' },
   ORGS: { name: 'Membership pages of the EU, African Union, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS and SCO (curated, see build script)', url: 'https://au.int/en/member_states/countryprofiles2', license: 'Facts cited' },
-  SIPRI: { name: 'SIPRI Yearbook 2023: World nuclear forces', url: 'https://www.sipri.org/yearbook/2023/07', license: 'Facts cited (list of nuclear-armed states)' },
+  SIPRI: { name: 'SIPRI Yearbook 2023: World nuclear forces; SIPRI Fact Sheet: Trends in World Military Expenditure 2024 (Taiwan)', url: 'https://www.sipri.org/yearbook/2023/07', license: 'Facts cited (list of nuclear-armed states, one budget figure)' },
+  WMEAT: { name: 'US State Department, World Military Expenditures and Arms Transfers 2019 (North Korea; as reported by The Asia Business Daily)', url: 'https://cm.asiae.co.kr/en/article/2020011010545240444', license: 'Fact cited' },
   CURATED: { name: 'Curated from official sanctions lists (OFAC programmes, EU Sanctions Map, UK sanctions list, UN SC committees)', url: 'https://sanctionsmap.eu/', license: 'Facts compiled for this project' },
 };
 
@@ -97,6 +98,43 @@ const ALLIANCE_UPDATES = [
   { year: 2023, treaty: { id: 'AES2023', label: 'Alliance of Sahel States', since: 2023, members: ['BFA', 'MLI', 'NER'] }, note: 'Liptako-Gourma Charter (mutual defence), 16 September 2023' },
   // not a treaty: US law since 1979 (22 USC 3301) treats force against Taiwan as "of grave concern" and arms it; no duty to fight
   { year: 1979, treaty: { id: 'TRA1979', label: 'US security commitment to Taiwan (Taiwan Relations Act)', since: 1979, members: ['TWN', 'USA'], pledged: ['USA'] }, note: 'Taiwan Relations Act, 1979' },
+];
+
+// Quarrels no settlement has ended by the reference year: [a, b, weight, from, last year open (absent: still open), what about].
+// Compiled by hand from general knowledge, not from a dataset. Check: of the 66 pairs of states with a militarised dispute over
+// territory in 1995-2014 (COW MID 4.03, revision type "territory"), 44 are here; the others were single incidents or are settled.
+const DISPUTES = [
+  // 1 = one side claims all of the other, or does not recognise it as a state
+  ['CHN', 'TWN', 1, 1949, , 'who governs Taiwan'], ['KOR', 'PRK', 1, 1948, , 'who governs Korea'], ['IND', 'PAK', 1, 1947, , 'Kashmir'], ['ISR', 'PSE', 1, 1948, , 'a Palestinian state'],
+  ['SRB', 'XKX', 1, 2008, , 'Kosovo'], ['RUS', 'UKR', 1, 2014, , 'Crimea and eastern Ukraine'], ['CYP', 'CYN', 1, 1983, , 'Northern Cyprus'], ['CYP', 'TUR', 1, 1974, , 'Northern Cyprus'],
+  ['MAR', 'ESH', 1, 1976, , 'Western Sahara'], ['SOM', 'SOL', 1, 1991, , 'Somaliland'], ['IRN', 'ISR', 1, 1979, , 'Israel\'s existence and Iran\'s nuclear programme'],
+  // 0.5 = contested territory or a rivalry that has led to clashes or threats
+  ['RUS', 'GEO', 0.5, 1992, , 'Abkhazia and South Ossetia'], ['RUS', 'MDA', 0.5, 1992, , 'Transnistria'], ['ISR', 'SYR', 0.5, 1967, , 'the Golan Heights'], ['ISR', 'LBN', 0.5, 1978, , 'their border'],
+  ['CHN', 'IND', 0.5, 1959, , 'their Himalayan border'], ['CHN', 'JPN', 0.5, 1971, , 'the Senkaku/Diaoyu islands'], ['CHN', 'PHL', 0.5, 1995, , 'the South China Sea'], ['CHN', 'VNM', 0.5, 1974, , 'the South China Sea'],
+  ['THA', 'KHM', 0.5, 2008, , 'the land around Preah Vihear'], ['AFG', 'PAK', 0.5, 1947, , 'the Durand Line'], ['KGZ', 'TJK', 0.5, 1991, 2024, 'their border'], ['ETH', 'ERI', 0.5, 1998, , 'their border and access to the sea'],
+  ['ETH', 'SDN', 0.5, 1995, , 'al-Fashaga'], ['SDN', 'SSD', 0.5, 2011, , 'Abyei'], ['DZA', 'MAR', 0.5, 1975, , 'Western Sahara'], ['COD', 'RWA', 0.5, 1996, , 'armed groups in eastern Congo'],
+  ['VEN', 'GUY', 0.5, 1962, , 'the Essequibo'], ['GRC', 'TUR', 0.5, 1973, , 'the Aegean Sea'], ['USA', 'IRN', 0.5, 1979, , 'Iran\'s nuclear programme'], ['USA', 'PRK', 0.5, 1950, , 'North Korea\'s nuclear programme'],
+  ['JPN', 'PRK', 0.5, 1998, , 'North Korea\'s missiles'], ['USA', 'CUB', 0.5, 1960, , 'Cuba\'s government and the embargo'], ['USA', 'VEN', 0.5, 2017, , 'Venezuela\'s government'], ['USA', 'IRQ', 0.5, 1990, 2003, 'Iraq\'s weapons'],
+  ['GBR', 'IRQ', 0.5, 1990, 2003, 'Iraq\'s weapons'], ['USA', 'LBY', 0.5, 1981, 2004, 'Libya\'s support for terrorism'], ['USA', 'SYR', 0.5, 2011, 2024, 'Syria\'s government'], ['IRQ', 'KWT', 0.5, 1961, 2003, 'Kuwait'],
+  ['ECU', 'PER', 0.5, 1950, 1998, 'their border'], ['NGA', 'CMR', 0.5, 1981, 2008, 'Bakassi'], ['ERI', 'DJI', 0.5, 2008, , 'their border'], ['IRN', 'SAU', 0.5, 1979, , 'influence in the Middle East'],
+  ['ARM', 'AZE', 0.5, 1991, 2024, 'Nagorno-Karabakh and their border'],
+  // 0.25 = a standing claim, pursued by lawyers and speeches rather than force
+  ['ARG', 'GBR', 0.25, 1833, , 'the Falkland Islands/Malvinas'], ['ESP', 'GBR', 0.25, 1713, , 'Gibraltar'], ['MAR', 'ESP', 0.25, 1956, , 'Ceuta and Melilla'], ['JPN', 'RUS', 0.25, 1945, , 'the southern Kurils'],
+  ['JPN', 'KOR', 0.25, 1952, , 'Dokdo/Takeshima'], ['PHL', 'MYS', 0.25, 1962, , 'Sabah'], ['CHN', 'MYS', 0.25, 1979, , 'the South China Sea'], ['CHN', 'BTN', 0.25, 1959, , 'their border'], ['IND', 'NPL', 0.25, 1954, , 'Kalapani'],
+  ['IND', 'BGD', 0.25, 1974, 2015, 'enclaves along their border'], ['IRN', 'ARE', 0.25, 1971, , 'Abu Musa and the Tunbs'], ['IRN', 'IRQ', 0.25, 1959, , 'the Shatt al-Arab'], ['IRQ', 'KWT', 0.25, 2004, , 'the Khor Abdullah waterway'],
+  ['SYR', 'TUR', 0.25, 1939, , 'Hatay'], ['EGY', 'SDN', 0.25, 1958, , 'the Halaib Triangle'], ['EGY', 'ETH', 0.25, 2011, , 'the Nile dam'], ['SOM', 'KEN', 0.25, 2014, , 'their sea border'], ['SOM', 'ETH', 0.25, 1960, , 'the Ogaden'],
+  ['COD', 'UGA', 0.25, 1996, , 'armed groups in eastern Congo'], ['VEN', 'COL', 0.25, 1952, , 'the Gulf of Venezuela'], ['COL', 'NIC', 0.25, 1980, , 'San Andrés and its waters'], ['CRI', 'NIC', 0.25, 2010, 2018, 'the San Juan river'],
+  ['BOL', 'CHL', 0.25, 1884, , 'access to the sea'], ['CHL', 'PER', 0.25, 1985, 2014, 'their sea border'], ['GTM', 'BLZ', 0.25, 1981, , 'southern Belize'], ['HND', 'SLV', 0.25, 1969, , 'the Gulf of Fonseca'], ['SUR', 'GUY', 0.25, 1975, , 'the New River triangle'],
+  ['HRV', 'SRB', 0.25, 1991, , 'the Danube border'], ['GRC', 'MKD', 0.25, 1991, 2018, 'the name Macedonia'], ['KGZ', 'UZB', 0.25, 1991, 2022, 'their border'], ['TJK', 'UZB', 0.25, 1992, 2018, 'their border and the Rogun dam'],
+  ['QAT', 'BHR', 0.25, 1971, 2001, 'the Hawar islands'], ['SAU', 'YEM', 0.25, 1934, 2000, 'their border'], ['CHN', 'KOR', 0.25, 1996, , 'their sea border'], ['LBN', 'SYR', 0.25, 1976, 2008, 'Syrian troops in Lebanon'], ['NOR', 'RUS', 0.25, 1974, 2010, 'the Barents Sea'],
+  ['MYS', 'SGP', 0.25, 1979, 2008, 'Pedra Branca'], ['ERI', 'YEM', 0.25, 1995, 1999, 'the Hanish islands'],
+];
+// Armies the World Bank series leaves out: [country, % of GDP, year, source]. Used only where it has no recent figure.
+const ARMIES = [
+  ['TWN', 1.9, 2015, 'SIPRI'], ['TWN', 2.1, 2024, 'SIPRI'], // SIPRI Fact Sheet, Trends in World Military Expenditure 2024, table 1
+  ['PRK', 18, 2017, 'WMEAT'], // US State Department: 13.4-23.4% of GDP in 2007-2017; the middle
+  // the last figure the World Bank (SIPRI) has, however old
+  ['ARE', 5.64, 2014, 'WDI'], ['DJI', 2.63, 2008, 'WDI'], ['ERI', 20.87, 2003, 'WDI'], ['LAO', 0.19, 2013, 'WDI'], ['SYR', 4.06, 2010, 'WDI'], ['TKM', 3.11, 1999, 'WDI'], ['YEM', 3.97, 2014, 'WDI'],
 ];
 
 // Religion categories of the World Religion Project, in model order: [WRP pct column, label, family].
@@ -1183,6 +1221,7 @@ async function main() {
   const relMissing = countries.filter((c) => !c.religion).map((c) => c.id);
   if (relMissing.length) console.warn('religion missing for', relMissing.join(' '));
 
+  fillArmies(countries);
   const coverage = {};
   for (const field of Object.keys(allFields)) {
     const by = {};
@@ -1208,7 +1247,7 @@ async function main() {
       generated: new Date().toISOString().slice(0, 10), sources: SOURCES,
       indicators: Object.fromEntries(Object.entries(allFields).map(([k, [s, code, agg]]) => [k, { source: s, code, agg }])),
       curves, coverage, baseRates: { ...vd.baseRates, alliances: al.rates }, secularisation,
-      diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: sanctionYear, foreignPolicy, grievances },
+      diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: sanctionYear, foreignPolicy, grievances, disputes: openDisputes(countries) },
       tradeFlows, crises, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
       religions: RELIGIONS.map(([, label, family]) => ({ label, family })),
     },
@@ -1223,13 +1262,33 @@ async function main() {
   for (const [k, v] of Object.entries(coverage)) console.log(k.padEnd(20), JSON.stringify(v));
 }
 
-/** Refresh only the treaties of an existing baseline (npm run data -- [--year Y] --alliances): needs ATOP and COW alone. */
-async function refreshAlliances() {
+/** Disputes open in the reference year. */
+function openDisputes(countries) {
+  const ids = new Set(countries.map((c) => c.id));
+  return DISPUTES.filter(([, , , from, until]) => from <= REF_YEAR && (until ?? 9999) >= REF_YEAR).map(([a, b, w, since, , over]) => {
+    if (!ids.has(a) || !ids.has(b)) throw new Error(`dispute: unknown country ${a}-${b}`);
+    return { a, b, w, since, over };
+  });
+}
+
+/** Fill in armies missing from the World Bank series with the figure closest to the reference year. */
+function fillArmies(countries) {
+  for (const c of countries) {
+    if (c.fields.milexShare?.s === 'WDI' && c.fields.milexShare.y >= MIN_YEAR) continue;
+    const [best] = ARMIES.filter(([id]) => id === c.id).sort((x, y) => Math.abs(x[2] - REF_YEAR) - Math.abs(y[2] - REF_YEAR));
+    if (best) c.fields.milexShare = { v: best[1], y: best[2], s: best[3] };
+  }
+}
+
+/** Refresh only the treaties, disputes and missing armies of an existing baseline (npm run data -- [--year Y] --relations):
+ *  needs ATOP and COW alone. */
+async function refreshRelations() {
   const f = path.join(OUT, OUT_NAME), b = JSON.parse(fs.readFileSync(f, 'utf8')), al = await alliances(b.countries);
+  fillArmies(b.countries); b.meta.sources = SOURCES; b.meta.diplomacy.disputes = openDisputes(b.countries);
   Object.assign(b.meta.diplomacy, { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes });
   b.meta.baseRates.alliances = al.rates;
   fs.writeFileSync(f, JSON.stringify(b));
-  console.log(OUT_NAME, al.treaties.length, 'treaties;', JSON.stringify(al.rates), al.notes.join('; '));
+  console.log(OUT_NAME, b.meta.diplomacy.disputes.length, 'disputes;', al.treaties.length, 'treaties;', JSON.stringify(al.rates), al.notes.join('; '));
 }
 
-(process.argv.includes('--alliances') ? refreshAlliances() : main()).catch((e) => { console.error(e); process.exit(1); });
+(process.argv.includes('--relations') ? refreshRelations() : main()).catch((e) => { console.error(e); process.exit(1); });
