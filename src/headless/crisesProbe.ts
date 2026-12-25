@@ -12,7 +12,7 @@ for (let s = 1; s <= seeds; s++) {
   const onsetYears: [number, number][] = [];
   for (let y = 1; y <= years; y++) {
     const inCrisis = Array.from(sim.st.f.crisis.subarray(0, n0), (x) => x > 0), ev0 = sim.st.events.length;
-    sim.advanceTo(daysFromCivil(2024 + y, 1, 1));
+    sim.advanceTo(daysFromCivil(b.meta.referenceYear + 1 + y, 1, 1));
     atRisk += inCrisis.filter((x) => !x).length;
     let wave = 0;
     for (const e of sim.st.events.slice(ev0)) {

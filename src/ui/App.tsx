@@ -240,7 +240,7 @@ export function App() {
             {welcome && (
               <div className="welcome" role="dialog" aria-labelledby="welcome-title">
                 <h2 id="welcome-title">Watch history happen</h2>
-                <p>This is the world as it really was in 2023, built from public data on every country’s people, economy, politics, religion and alliances.</p>
+                <p>This is the world as it really was at the end of 2025, built from public data on every country’s people, economy, politics, religion and alliances.</p>
                 <p>Press Play and the simulation takes over. Elections, recessions, coups, sanctions and new alliances all come out of the model; none of it is scripted.</p>
                 <ul>
                   <li>Click a country to see what is happening there.</li>

@@ -18,6 +18,7 @@
 //   regime      categories follow the democracy index with hysteresis (democratisation / autocratisation events)
 // Democracy diffuses slowly toward the average of trading partners and neighbours (Gleditsch & Ward 2006).
 import type { Baseline } from '../types';
+import { parseDate } from '../calendar';
 import { newLeader } from './leaders';
 import type { Params } from '../params';
 import type { Rng } from '../rng';
@@ -59,6 +60,7 @@ export function initPolitics(st: WorldState, b: Baseline, p: Params, rng: Rng): 
     f.demo[c] = f.demo0[c] = v('vdemEdi');
     f.regime[c] = Math.round(v('regimeRow'));
     f.approval[c] = 0.5;
+    f.govYears[c] = bc.leader?.since ? (st.day - parseDate(bc.leader.since)) / 365.25 : 0;
     f.legit[c] = f.legit0[c] = f.perf[c] = logistic(0.3 + 1.2 * f.wgiStability[c]);
     f.unrest[c] = f.unrest0[c] = logistic(-1.5 - 1.2 * f.wgiStability[c]);
     f.misery0[c] = misery(st, c);
@@ -68,7 +70,10 @@ export function initPolitics(st: WorldState, b: Baseline, p: Params, rng: Rng): 
     f.growthEma[c] = f.growthLong[c] = NaN; // set from the first quarter's growth
     // no open dataset of governing-party orientation for all countries: drawn, and labelled as such in the UI
     f.ideology[c] = (rng.next() * 2 - 1) * 0.6;
-    f.nextElection[c] = f.regime[c] >= 1 ? st.day + Math.floor(rng.next() * P.termYears * 365.25) : -1; // -1: no elections
+    // the real calendar; without one a random date; -1: no elections
+    const el = bc.elections, drawn = Math.floor(rng.next() * P.termYears * 365.25);
+    f.termYears[c] = el?.term ?? P.termYears;
+    f.nextElection[c] = f.regime[c] < 1 ? -1 : el?.next ? parseDate(el.next) : st.day + (el ? 0 : drawn);
   });
   // coup hazard constant: solve c so the world's expected attempts per year at baseline equal the observed rate
   const z = Array.from({ length: st.n }, (_, c) => coupLogHazard(st, p, c));
@@ -99,6 +104,7 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
   const f = st.f, P = p.politics, n = st.n;
   const ra = 1 - Math.exp(-DT / P.approvalYears), rl = 1 - Math.exp(-DT / P.legitYears), ru = 1 - Math.exp(-DT / P.unrestYears);
   const rp = 1 - Math.exp(-DT / P.perfYears), rr = 1 - Math.exp(-DT / P.policyYears), memDecay = Math.exp(-DT / P.coup.memoryYears);
+  const invaded = new Set(st.wars.filter((w) => w.kind === 'interstate').map((w) => w.loc));
   // diffusion target read before any update (order independence)
   const nbr = new Float64Array(n);
   for (let c = 0; c < n; c++) {
@@ -159,9 +165,9 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
     f.coupMem[c] *= memDecay;
     const x = () => ({ approval: f.approval[c], legit: f.legit[c], unrest: f.unrest[c], demo: f.demo[c], polar: f.relPolar[c], misery: mis, growth: f.growthEma[c] });
 
-    // elections
-    if (f.regime[c] >= 1 && f.nextElection[c] >= 0 && st.day >= f.nextElection[c]) {
-      f.nextElection[c] += Math.round(P.termYears * 365.25);
+    // elections; put off while a foreign army fights a large war in the country (Britain 1940-45, Ukraine since 2024)
+    if (f.regime[c] >= 1 && f.nextElection[c] >= 0 && st.day >= f.nextElection[c] && !(f.warLoad[c] > P.election.putOff && invaded.has(c))) {
+      while (f.nextElection[c] <= st.day) f.nextElection[c] += Math.round(f.termYears[c] * 365.25);
       const pWin = logistic(P.election.approval * (f.approval[c] - 0.5) + P.election.autocracy * (1 - f.demo[c]) - P.election.terms * f.govTerms[c]);
       if (uElec < pWin) { f.govTerms[c] += 1; const res = holdElection(st, c, true, uElec); emit(st, { k: 'election_won', c, v: pWin, x: { ...x(), ...res } }); }
       else {

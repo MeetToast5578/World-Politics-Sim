@@ -29,6 +29,13 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 /** Converts annual growth s.d. to the AR(1) innovation s.d. so year-over-year changes of the cycle match it. */
 export const cycleScale = (rho: number) => Math.sqrt((2 * (1 - rho ** 4)) / (1 - rho ** 2));
 
+/** Turns a bell-shaped draw into a lopsided one of mean 0: small gains, rare deep falls. The negative half follows Tukey's h
+ *  distribution, the positive half stays normal. Scaled to s.d. 1 before the cut at -8, which leaves 0.72 at h = 0.4. */
+function shock(x: number, h: number): number {
+  const mean = -h / (1 - h) / Math.sqrt(2 * Math.PI), square = ((1 - 2 * h) ** -1.5 + 1) / 2;
+  return Math.max(-8, ((x < 0 ? x * Math.exp((h * x * x) / 2) : x) - mean) / Math.sqrt(square - mean * mean));
+}
+
 /** Fiscal changes bite harder in slumps and less in booms (IMF: +60% to −40%). */
 export const slumpFactor = (p: Params, gap: number) => clamp(1 - p.fiscal.perGap * gap, 0.6, 1.6);
 
@@ -48,6 +55,7 @@ export function labour(st: WorldState, c: number): number {
 
 export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
   const { f } = st, atWar = new Set(b.meta.conflict.active.flatMap((w) => (w.kind === 'interstate' ? [...w.a, ...w.b] : [])));
+  const sds = b.countries.map((c) => c.fields.growthSd!.v).sort((x, y) => x - y), usualSd = sds[sds.length >> 1] / 100;
   b.countries.forEach((bc, c) => {
     const v = (k: string, dflt?: number) => {
       const o = bc.fields[k];
@@ -62,7 +70,7 @@ export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
     f.K[c] = p.capitalOutput * Y;
     f.A[c] = Y / (f.K[c] ** p.alpha * labour(st, c) ** (1 - p.alpha));
     f.sStruct[c] = f.sInv[c] = clamp(v('investment') / 100, 0.05, 0.6);
-    const sd = clamp(v('growthSd') / 100, 0.005, 0.08), own = p.cycleOwn;
+    const own = p.cycleOwn, sd = usualSd * (clamp(v('growthSd') / 100, 0.005, 0.08) / usualSd) ** own.carryOver;
     f.cycleSd[c] = Math.max(own.least * sd, Math.sqrt(Math.max(0, sd * sd - own.other ** 2))) / own.amplify / cycleScale(p.cycleRho);
     f.wgiVoice[c] = v('wgiVoice'); f.wgiStability[c] = v('wgiStability'); f.wgiEffectiveness[c] = v('wgiEffectiveness');
     f.wgiRuleOfLaw[c] = v('wgiRuleOfLaw'); f.wgiCorruption[c] = v('wgiCorruption');
@@ -144,8 +152,8 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   for (let c = 0; c < n; c++) { f.tfpDrift[c] = rhoG * f.tfpDrift[c] + sdG * rng.normal(); growthA[c] += f.tfpDrift[c]; }
   // 2. domestic cycles; one world shock per quarter is shared by all countries (synchronised downturns can emerge).
   //    Draws happen for every country in index order, so the random sequence never depends on state.
-  const world = rng.normal(), wg = Math.sqrt(p.globalShockShare), wi = Math.sqrt(1 - p.globalShockShare);
-  for (let c = 0; c < n; c++) f.cycle[c] = p.cycleRho * f.cycle[c] + f.cycleSd[c] * (wg * world + wi * rng.normal());
+  const world = shock(rng.normal(), p.shockTail), wg = Math.sqrt(p.globalShockShare), wi = Math.sqrt(1 - p.globalShockShare);
+  for (let c = 0; c < n; c++) f.cycle[c] = p.cycleRho * f.cycle[c] + f.cycleSd[c] * (wg * world + wi * shock(rng.normal(), p.shockTail));
   // 3. output gaps: own cycle + foreign demand + oil terms of trade + fiscal impulse
   const gapNew = Float64Array.from({ length: n }, (_, c) => f.cycle[c] + spill[c] + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c));
   const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears), learn = 1 - Math.exp(-DT / p.trade.trendYears);

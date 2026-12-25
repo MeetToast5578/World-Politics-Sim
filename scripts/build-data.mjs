@@ -2,19 +2,23 @@
 //   public/data/world.topo.json   province geometry (Natural Earth 1:10m admin-1, simplified, public domain)
 //   public/data/baseline.json     countries, regions, sourced indicators, fitted regressions
 // Every country field is {v, y, s}: value, reference year, source id (see SOURCES).
-// Run: npm run data                 -> baseline.json (reference year 2023) + world.topo.json
+// Run: npm run data                 -> baseline.json (reference year 2025) + world.topo.json
 //      npm run data -- --year 2000   -> baseline-2000.json (for backtesting; same geometry and entities)
 // Needs network; raw downloads are cached in .cache/.
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import readline from 'node:readline';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { topology } from 'topojson-server';
 import { neighbors, feature, quantize } from 'topojson-client';
 import { geoArea, geoLength, geoCentroid } from 'd3-geo';
+import { ALLIANCE_UPDATES, ARMIES, DISPUTES, ORGS, SANCTIONS } from './facts.mjs';
 import { flagColours } from './flags.mjs';
 import { buildProvinces } from './provinces.mjs';
 
+const own = (name) => JSON.parse(fs.readFileSync(new URL(`data/${name}.json`, import.meta.url), 'utf8')); // figures looked up once, kept in scripts/data
+const TAIWAN = own('taiwan'), ELECTIONS = own('elections');
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CACHE = path.join(ROOT, '.cache');
 const OUT = path.join(ROOT, 'public', 'data');
@@ -22,9 +26,9 @@ fs.mkdirSync(CACHE, { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 
 const yearArg = process.argv.indexOf('--year');
-const REF_YEAR = yearArg > 0 ? Number(process.argv[yearArg + 1]) : 2023; // reference year; older observations accepted back to MIN_YEAR
+const REF_YEAR = yearArg > 0 ? Number(process.argv[yearArg + 1]) : 2025; // reference year; older observations accepted back to MIN_YEAR
 const MIN_YEAR = REF_YEAR - 8;
-const OUT_NAME = REF_YEAR === 2023 ? 'baseline.json' : `baseline-${REF_YEAR}.json`;
+const OUT_NAME = REF_YEAR === 2025 ? 'baseline.json' : `baseline-${REF_YEAR}.json`;
 // Growth volatility window: the 20 years before the reference year, excluding the 2020 COVID shock.
 const VOL_TO = Math.min(REF_YEAR - 1, 2019), VOL_FROM = VOL_TO - 19;
 const AGE_GROUPS = ['0004', '0509', '1014', '1519', '2024', '2529', '3034', '3539', '4044', '4549', '5054', '5559', '6064', '6569', '7074', '7579', '80UP'];
@@ -50,92 +54,24 @@ const SOURCES = {
   VDEM: { name: 'V-Dem v14 via Our World in Data: Electoral Democracy Index, Regimes of the World', url: 'https://ourworldindata.org/democracy', license: 'CC BY-SA 4.0 (V-Dem); derived fields of baseline.json inherit share-alike' },
   WRP: { name: 'World Religion Project, national data (Maoz & Henderson 2013), via Correlates of War', url: 'https://correlatesofwar.org/data-sets/world-religion-data/', license: 'Free for research use with citation (COW terms)' },
   PROXY: { name: 'Proxy: composition of a named related state (documented in DATA_SOURCES.md)', url: '', license: 'Model assumption' },
-  CIA_WFB: { name: 'CIA World Factbook (South Sudan religion shares)', url: 'https://www.cia.gov/the-world-factbook/', license: 'Public domain' },
+  CIA_WFB: { name: 'CIA World Factbook (religion of South Sudan; armies the World Bank leaves out; terms of office)', url: 'https://www.cia.gov/the-world-factbook/', license: 'Public domain' },
   ATOP: { name: 'Alliance Treaty Obligations and Provisions (ATOP) 5.1, Leeds et al.', url: 'http://www.atopdata.org/', license: 'Free for research use with citation (ATOP terms)' },
   UNGA: { name: 'UN General Assembly ideal points (Bailey, Strezhnev & Voeten), Harvard Dataverse doi:10.7910/DVN/LEJUQZ', url: 'https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/LEJUQZ', license: 'CC0' },
   MID: { name: 'Correlates of War Dyadic Militarized Interstate Disputes 4.03 (to 2014)', url: 'https://correlatesofwar.org/data-sets/mids/', license: 'Free for research use with citation (COW terms)' },
   UCDP: { name: 'UCDP/PRIO Armed Conflict Dataset v26.1 and UCDP Battle-Related Deaths Dataset v26.1', url: 'https://ucdp.uu.se/downloads/', license: 'CC BY 4.0' },
+  UNHCR: { name: 'UNHCR Refugee Data Finder: refugees and others in need of international protection, by origin and host', url: 'https://www.unhcr.org/refugee-statistics/', license: 'CC BY 4.0' },
   ORGS: { name: 'Membership pages of the EU, African Union, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS and SCO (curated, see build script)', url: 'https://au.int/en/member_states/countryprofiles2', license: 'Facts cited' },
-  SIPRI: { name: 'SIPRI Yearbook 2023: World nuclear forces; SIPRI Fact Sheet: Trends in World Military Expenditure 2024 (Taiwan)', url: 'https://www.sipri.org/yearbook/2023/07', license: 'Facts cited (list of nuclear-armed states, one budget figure)' },
+  SIPRI: { name: 'SIPRI Yearbook 2023: World nuclear forces; SIPRI Military Expenditure Database 1949-2025 (Taiwan)', url: 'https://www.sipri.org/yearbook/2023/07', license: 'Facts cited (list of nuclear-armed states, one budget figure)' },
   WMEAT: { name: 'US State Department, World Military Expenditures and Arms Transfers 2019 (North Korea; as reported by The Asia Business Daily)', url: 'https://cm.asiae.co.kr/en/article/2020011010545240444', license: 'Fact cited' },
+  ELECTIONS: { name: 'Election dates: V-Dem v16 and IPU Parline (last), CIA World Factbook and Wikipedia (terms, announced dates); the source of each stands in scripts/data/elections.json', url: 'https://www.v-dem.net/', license: 'V-Dem CC BY-SA 4.0, IPU CC BY-NC-SA 4.0, Wikipedia CC BY-SA 4.0: dates only' },
+  AMAN: { name: 'AMAN Coalition, budget report 2025 (Palestinian Authority: security forces, mostly police)', url: 'https://www.aman-palestine.org/', license: 'Fact cited' },
+  SOL_BUDGET: { name: 'Somaliland budget 2026 and ISIR Institute budget analysis 2025 (army, coast guard, defence ministry)', url: 'https://somalilandparliament.net/storage/budjet/1769576741_document.pdf', license: 'Fact cited' },
+  CYN_BUDGET: { name: 'Northern Cyprus: Security Forces Command budget 2025 (Kıbrıs Gazetesi) over the forecast GDP of the State Planning Organisation', url: 'https://kibrisgazetesi.com/gkk-butcesi-oy-birligiyle-kabul-edildi-2/', license: 'Fact cited' },
+  MDV_BUDGET: { name: 'Maldives Ministry of Finance, budget 2026 (defence spending 2025)', url: 'https://www.finance.gov.mv/', license: 'Fact cited' },
+  GMSD: { name: 'Global Military Spending Dataset (Barnum et al.), via Our World in Data', url: 'https://ourworldindata.org/grapher/military-spending-as-a-share-of-gdp-gmsd', license: 'CC BY 4.0' },
+  ...TAIWAN.sources,
   CURATED: { name: 'Curated from official sanctions lists (OFAC programmes, EU Sanctions Map, UK sanctions list, UN SC committees)', url: 'https://sanctionsmap.eu/', license: 'Facts compiled for this project' },
 };
-
-// --- Sanctions programmes (curated; the Global Sanctions Data Base requires registration) ---------------
-// Only programmes with sectoral or economy-wide measures (plus Myanmar's post-2021-coup measures) are listed.
-// intensity 1 = sectoral/comprehensive, 0.4 = targeted (individuals, arms, specific firms). 'UN' = all UN members.
-const EU27 = ['AUT', 'BEL', 'BGR', 'HRV', 'CYP', 'CZE', 'DNK', 'EST', 'FIN', 'FRA', 'DEU', 'GRC', 'HUN', 'IRL', 'ITA', 'LVA', 'LTU', 'LUX', 'MLT', 'NLD', 'POL', 'PRT', 'ROU', 'SVK', 'SVN', 'ESP', 'SWE'];
-const EU15 = ['AUT', 'BEL', 'DNK', 'FIN', 'FRA', 'DEU', 'GRC', 'IRL', 'ITA', 'LUX', 'NLD', 'PRT', 'ESP', 'SWE', 'GBR'];
-const SANCTIONS = {
-  2023: [
-    { target: 'RUS', since: 2014, programme: 'Russia (Crimea 2014, invasion of Ukraine 2022)', senders: [['USA', 1], ['CAN', 1], ['GBR', 1], ...EU27.map((e) => [e, 1]), ['JPN', 1], ['AUS', 1], ['NZL', 1], ['NOR', 1], ['CHE', 1], ['ISL', 1], ['KOR', 0.4]] },
-    { target: 'BLR', since: 2020, programme: 'Belarus (2020 election, support for the 2022 invasion)', senders: [['USA', 1], ['CAN', 1], ['GBR', 1], ...EU27.map((e) => [e, 1]), ['JPN', 0.4], ['AUS', 0.4], ['NOR', 1], ['CHE', 1]] },
-    { target: 'IRN', since: 1995, programme: 'Iran (US comprehensive embargo; EU/UK/Canada/Australia targeted)', senders: [['USA', 1], ['CAN', 0.4], ['GBR', 0.4], ...EU27.map((e) => [e, 0.4]), ['AUS', 0.4]] },
-    { target: 'PRK', since: 2006, programme: 'DPRK (UN Security Council resolution 1718 and successors)', senders: [['UN', 1]] },
-    { target: 'SYR', since: 2011, programme: 'Syria (2011 crackdown)', senders: [['USA', 1], ['CAN', 1], ['GBR', 1], ...EU27.map((e) => [e, 1]), ['CHE', 1], ['AUS', 0.4]] },
-    { target: 'VEN', since: 2017, programme: 'Venezuela (US financial and oil sanctions; others targeted)', senders: [['USA', 1], ['CAN', 0.4], ['GBR', 0.4], ...EU27.map((e) => [e, 0.4]), ['CHE', 0.4]] },
-    { target: 'CUB', since: 1962, programme: 'Cuba (US embargo)', senders: [['USA', 1]] },
-    { target: 'MMR', since: 2021, programme: 'Myanmar (2021 coup)', senders: [['USA', 0.4], ['CAN', 0.4], ['GBR', 0.4], ...EU27.map((e) => [e, 0.4]), ['AUS', 0.4]] },
-  ],
-  2000: [
-    { target: 'IRQ', since: 1990, programme: 'Iraq (UN Security Council resolution 661 and successors)', senders: [['UN', 1]] },
-    { target: 'CUB', since: 1962, programme: 'Cuba (US embargo)', senders: [['USA', 1]] },
-    { target: 'IRN', since: 1995, programme: 'Iran (US embargo, Iran and Libya Sanctions Act 1996)', senders: [['USA', 1]] },
-    { target: 'LBY', since: 1986, programme: 'Libya (US embargo; UN measures suspended 1999)', senders: [['USA', 1]] },
-    { target: 'SDN', since: 1997, programme: 'Sudan (US embargo 1997)', senders: [['USA', 1]] },
-    { target: 'PRK', since: 1950, programme: 'North Korea (US Trading with the Enemy Act)', senders: [['USA', 1]] },
-    { target: 'MMR', since: 1997, programme: 'Myanmar (US 1997, EU 1996)', senders: [['USA', 0.4], ...EU15.map((e) => [e, 0.4])] },
-    { target: 'SRB', since: 1998, programme: 'Federal Republic of Yugoslavia (Kosovo, 1998; EU/US)', senders: [['USA', 1], ...EU15.map((e) => [e, 1])] },
-  ],
-};
-// Alliance membership changes after ATOP 5.1's last year (2018), applied when the reference year reaches them.
-const ALLIANCE_UPDATES = [
-  { year: 2020, treaty: 'NATO', add: 'MKD', note: 'North Macedonia joined NATO, 27 March 2020' },
-  { year: 2020, treaty: 'EU mutual defence (TEU 42.7)', remove: 'GBR', note: 'United Kingdom left the EU, 31 January 2020' },
-  { year: 2022, treaty: 'ATOP4778', add: 'GUY', note: 'Guyana joined the Regional Security System, September 2022' },
-  { year: 2023, treaty: 'NATO', add: 'FIN', note: 'Finland joined NATO, 4 April 2023' },
-  { year: 2021, treaty: { id: 'FRAGRC2021', label: 'France–Greece defence agreement', since: 2021, members: ['FRA', 'GRC'] }, note: 'France and Greece signed a mutual assistance clause, 28 September 2021' },
-  { year: 2023, treaty: { id: 'AES2023', label: 'Alliance of Sahel States', since: 2023, members: ['BFA', 'MLI', 'NER'] }, note: 'Liptako-Gourma Charter (mutual defence), 16 September 2023' },
-  // not a treaty: US law since 1979 (22 USC 3301) treats force against Taiwan as "of grave concern" and arms it; no duty to fight
-  { year: 1979, treaty: { id: 'TRA1979', label: 'US security commitment to Taiwan (Taiwan Relations Act)', since: 1979, members: ['TWN', 'USA'], pledged: ['USA'] }, note: 'Taiwan Relations Act, 1979' },
-];
-
-// Quarrels no settlement has ended by the reference year: [a, b, weight, from, last year open (absent: still open), what about].
-// Compiled by hand from general knowledge, not from a dataset. Check: of the 66 pairs of states with a militarised dispute over
-// territory in 1995-2014 (COW MID 4.03, revision type "territory"), 44 are here; the others were single incidents or are settled.
-const DISPUTES = [
-  // 1 = one side claims all of the other, or does not recognise it as a state
-  ['CHN', 'TWN', 1, 1949, , 'who governs Taiwan'], ['KOR', 'PRK', 1, 1948, , 'who governs Korea'], ['IND', 'PAK', 1, 1947, , 'Kashmir'], ['ISR', 'PSE', 1, 1948, , 'a Palestinian state'],
-  ['SRB', 'XKX', 1, 2008, , 'Kosovo'], ['RUS', 'UKR', 1, 2014, , 'Crimea and eastern Ukraine'], ['CYP', 'CYN', 1, 1983, , 'Northern Cyprus'], ['CYP', 'TUR', 1, 1974, , 'Northern Cyprus'],
-  ['MAR', 'ESH', 1, 1976, , 'Western Sahara'], ['SOM', 'SOL', 1, 1991, , 'Somaliland'], ['IRN', 'ISR', 1, 1979, , 'Israel\'s existence and Iran\'s nuclear programme'],
-  // 0.5 = contested territory or a rivalry that has led to clashes or threats
-  ['RUS', 'GEO', 0.5, 1992, , 'Abkhazia and South Ossetia'], ['RUS', 'MDA', 0.5, 1992, , 'Transnistria'], ['ISR', 'SYR', 0.5, 1967, , 'the Golan Heights'], ['ISR', 'LBN', 0.5, 1978, , 'their border'],
-  ['CHN', 'IND', 0.5, 1959, , 'their Himalayan border'], ['CHN', 'JPN', 0.5, 1971, , 'the Senkaku/Diaoyu islands'], ['CHN', 'PHL', 0.5, 1995, , 'the South China Sea'], ['CHN', 'VNM', 0.5, 1974, , 'the South China Sea'],
-  ['THA', 'KHM', 0.5, 2008, , 'the land around Preah Vihear'], ['AFG', 'PAK', 0.5, 1947, , 'the Durand Line'], ['KGZ', 'TJK', 0.5, 1991, 2024, 'their border'], ['ETH', 'ERI', 0.5, 1998, , 'their border and access to the sea'],
-  ['ETH', 'SDN', 0.5, 1995, , 'al-Fashaga'], ['SDN', 'SSD', 0.5, 2011, , 'Abyei'], ['DZA', 'MAR', 0.5, 1975, , 'Western Sahara'], ['COD', 'RWA', 0.5, 1996, , 'armed groups in eastern Congo'],
-  ['VEN', 'GUY', 0.5, 1962, , 'the Essequibo'], ['GRC', 'TUR', 0.5, 1973, , 'the Aegean Sea'], ['USA', 'IRN', 0.5, 1979, , 'Iran\'s nuclear programme'], ['USA', 'PRK', 0.5, 1950, , 'North Korea\'s nuclear programme'],
-  ['JPN', 'PRK', 0.5, 1998, , 'North Korea\'s missiles'], ['USA', 'CUB', 0.5, 1960, , 'Cuba\'s government and the embargo'], ['USA', 'VEN', 0.5, 2017, , 'Venezuela\'s government'], ['USA', 'IRQ', 0.5, 1990, 2003, 'Iraq\'s weapons'],
-  ['GBR', 'IRQ', 0.5, 1990, 2003, 'Iraq\'s weapons'], ['USA', 'LBY', 0.5, 1981, 2004, 'Libya\'s support for terrorism'], ['USA', 'SYR', 0.5, 2011, 2024, 'Syria\'s government'], ['IRQ', 'KWT', 0.5, 1961, 2003, 'Kuwait'],
-  ['ECU', 'PER', 0.5, 1950, 1998, 'their border'], ['NGA', 'CMR', 0.5, 1981, 2008, 'Bakassi'], ['ERI', 'DJI', 0.5, 2008, , 'their border'], ['IRN', 'SAU', 0.5, 1979, , 'influence in the Middle East'],
-  ['ARM', 'AZE', 0.5, 1991, 2024, 'Nagorno-Karabakh and their border'],
-  // 0.25 = a standing claim, pursued by lawyers and speeches rather than force
-  ['ARG', 'GBR', 0.25, 1833, , 'the Falkland Islands/Malvinas'], ['ESP', 'GBR', 0.25, 1713, , 'Gibraltar'], ['MAR', 'ESP', 0.25, 1956, , 'Ceuta and Melilla'], ['JPN', 'RUS', 0.25, 1945, , 'the southern Kurils'],
-  ['JPN', 'KOR', 0.25, 1952, , 'Dokdo/Takeshima'], ['PHL', 'MYS', 0.25, 1962, , 'Sabah'], ['CHN', 'MYS', 0.25, 1979, , 'the South China Sea'], ['CHN', 'BTN', 0.25, 1959, , 'their border'], ['IND', 'NPL', 0.25, 1954, , 'Kalapani'],
-  ['IND', 'BGD', 0.25, 1974, 2015, 'enclaves along their border'], ['IRN', 'ARE', 0.25, 1971, , 'Abu Musa and the Tunbs'], ['IRN', 'IRQ', 0.25, 1959, , 'the Shatt al-Arab'], ['IRQ', 'KWT', 0.25, 2004, , 'the Khor Abdullah waterway'],
-  ['SYR', 'TUR', 0.25, 1939, , 'Hatay'], ['EGY', 'SDN', 0.25, 1958, , 'the Halaib Triangle'], ['EGY', 'ETH', 0.25, 2011, , 'the Nile dam'], ['SOM', 'KEN', 0.25, 2014, , 'their sea border'], ['SOM', 'ETH', 0.25, 1960, , 'the Ogaden'],
-  ['COD', 'UGA', 0.25, 1996, , 'armed groups in eastern Congo'], ['VEN', 'COL', 0.25, 1952, , 'the Gulf of Venezuela'], ['COL', 'NIC', 0.25, 1980, , 'San Andrés and its waters'], ['CRI', 'NIC', 0.25, 2010, 2018, 'the San Juan river'],
-  ['BOL', 'CHL', 0.25, 1884, , 'access to the sea'], ['CHL', 'PER', 0.25, 1985, 2014, 'their sea border'], ['GTM', 'BLZ', 0.25, 1981, , 'southern Belize'], ['HND', 'SLV', 0.25, 1969, , 'the Gulf of Fonseca'], ['SUR', 'GUY', 0.25, 1975, , 'the New River triangle'],
-  ['HRV', 'SRB', 0.25, 1991, , 'the Danube border'], ['GRC', 'MKD', 0.25, 1991, 2018, 'the name Macedonia'], ['KGZ', 'UZB', 0.25, 1991, 2022, 'their border'], ['TJK', 'UZB', 0.25, 1992, 2018, 'their border and the Rogun dam'],
-  ['QAT', 'BHR', 0.25, 1971, 2001, 'the Hawar islands'], ['SAU', 'YEM', 0.25, 1934, 2000, 'their border'], ['CHN', 'KOR', 0.25, 1996, , 'their sea border'], ['LBN', 'SYR', 0.25, 1976, 2008, 'Syrian troops in Lebanon'], ['NOR', 'RUS', 0.25, 1974, 2010, 'the Barents Sea'],
-  ['MYS', 'SGP', 0.25, 1979, 2008, 'Pedra Branca'], ['ERI', 'YEM', 0.25, 1995, 1999, 'the Hanish islands'],
-];
-// Armies the World Bank series leaves out: [country, % of GDP, year, source]. Used only where it has no recent figure.
-const ARMIES = [
-  ['TWN', 1.9, 2015, 'SIPRI'], ['TWN', 2.1, 2024, 'SIPRI'], // SIPRI Fact Sheet, Trends in World Military Expenditure 2024, table 1
-  ['PRK', 18, 2017, 'WMEAT'], // US State Department: 13.4-23.4% of GDP in 2007-2017; the middle
-  // the last figure the World Bank (SIPRI) has, however old
-  ['ARE', 5.64, 2014, 'WDI'], ['DJI', 2.63, 2008, 'WDI'], ['ERI', 20.87, 2003, 'WDI'], ['LAO', 0.19, 2013, 'WDI'], ['SYR', 4.06, 2010, 'WDI'], ['TKM', 3.11, 1999, 'WDI'], ['YEM', 3.97, 2014, 'WDI'],
-];
 
 // Religion categories of the World Religion Project, in model order: [WRP pct column, label, family].
 const RELIGIONS = [
@@ -343,6 +279,7 @@ async function alliances(countries) {
 const MID_WEIGHT = { 2: 0.05, 3: 0.1, 4: 0.3, 5: 1.0 };   // threat, display, use of force, war (assumption)
 const UCDP_WEIGHT = { 1: 0.5, 2: 1.5 };                    // minor (25-999 deaths/yr), war (1000+) (assumption)
 const GW_FIX = { 678: 'YEM', 260: 'DEU', 340: 'SRB' };     // Gleditsch-Ward codes that differ from COW numbers
+const gwId = (cw, x) => (/^[A-Z]{3}$/.test(x) ? x : GW_FIX[+x] ?? cw.num(x));
 const unz = async (name, url, entry) => {
   const zip = path.join(CACHE, name);
   if (!fs.existsSync(zip)) { const r = await fetch(url, { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error(`${r.status} ${url}`); fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer())); }
@@ -353,7 +290,33 @@ const csvRows = (txt) => {
   const h = split(lines[0]);
   return lines.slice(1).map((l) => Object.fromEntries(split(l).map((v, i) => [h[i], v])));
 };
-const ucdpAcd = async () => csvRows(await unz('ucdp_acd_261.zip', 'https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip', 'UcdpPrioConflict_v26_1.csv'));
+// UCDP files Israel's wars with Hamas and Hezbollah as civil wars inside Israel; here they are wars on a neighbour's soil.
+const FOUGHT_ABROAD = { 234: 'PSE', 426: 'LBN' };
+const abroad = (r) => (FOUGHT_ABROAD[r.conflict_id] ? { ...r, type_of_conflict: '2', gwno_b: FOUGHT_ABROAD[r.conflict_id], gwno_loc: FOUGHT_ABROAD[r.conflict_id], intl: true } : r);
+const ucdpAcd = async () => csvRows(await unz('ucdp_acd_261.zip', 'https://ucdp.uu.se/downloads/ucdpprio/ucdp-prio-acd-261-csv.zip', 'UcdpPrioConflict_v26_1.csv')).map(abroad);
+/** Battle deaths of the reference year from UCDP's single events: per conflict, in the last quarter and by country. */
+async function lastQuarter(gw) {
+  const name = `ucdp_ged_261_${REF_YEAR}.json`;
+  if (!cachedSync(name)) {
+    const zip = path.join(CACHE, 'ucdp_ged_261.zip'), out = {};
+    if (!fs.existsSync(zip)) { const r = await fetch('https://ucdp.uu.se/downloads/ged/ged261-csv.zip', { signal: AbortSignal.timeout(600000) }); if (!r.ok) throw new Error(`GED ${r.status}`); fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer())); }
+    let k = null, line = '';
+    for await (const part of readline.createInterface({ input: spawn('unzip', ['-p', zip]).stdout, crlfDelay: Infinity })) {
+      line += (line && ' ') + part;
+      if (line.split('"').length % 2 === 0) continue; // a quoted field runs on into the next line
+      const text = line; line = '';
+      if (k && text.split(',', 3)[2] !== String(REF_YEAR)) continue;
+      const [r] = parseCsv(text);
+      if (!k) { k = Object.fromEntries(r.map((x, i) => [x, i])); continue; }
+      if (r[k.type_of_violence] !== '1') continue;
+      const o = (out[r[k.conflict_new_id]] ??= { q4: 0, at: {} }), n = +r[k.best];
+      if (+r[k.date_end].slice(5, 7) >= 10) o.q4 += n;
+      o.at[r[k.country_id]] = (o.at[r[k.country_id]] ?? 0) + n;
+    }
+    fs.writeFileSync(path.join(CACHE, name), JSON.stringify(out));
+  }
+  return new Map(Object.entries(JSON.parse(cachedSync(name))).map(([id, o]) => [id, { rate: 4 * o.q4, at: gw(Object.entries(o.at).sort((x, y) => y[1] - x[1])[0][0]) }]));
+}
 async function conflictHistory(countries) {
   const cw = await cowCrosswalk(countries);
   const g = new Map(), add = (a, b, w, y) => {
@@ -362,24 +325,33 @@ async function conflictHistory(countries) {
     g.set(k, (g.get(k) ?? 0) + w * Math.exp(-(REF_YEAR - y) / 15));
   };
   const mids = csvRows(await unz('dyadic_mid403.zip', 'https://correlatesofwar.org/wp-content/uploads/dyadic_mid_4.03_update.zip', 'dyadic_mid_4.03_update/dyadic_mid_4.03.csv'));
-  for (const r of mids) if (+r.year >= REF_YEAR - 45) add(cw.num(r.statea), cw.num(r.stateb), MID_WEIGHT[+r.hihost] ?? 0, +r.year);
+  const starts = new Map(), counted = new Set(); // pair -> [clashes the first started minus those the second did, clashes]
+  for (const r of mids) {
+    if (+r.year < REF_YEAR - 45) continue;
+    const a = cw.num(r.statea), b = cw.num(r.stateb);
+    add(a, b, MID_WEIGHT[+r.hihost] ?? 0, +r.year);
+    const k = [a, b].sort().join('-');
+    if (!a || !b || +r.strtyr > REF_YEAR || r.orignata !== '1' || r.orignatb !== '1' || r.sideaa === r.sideab || counted.has(k + r.disno)) continue;
+    counted.add(k + r.disno);
+    const s = starts.get(k) ?? [0, 0]; s[0] += (r.sideaa === '1') === (a < b) ? 1 : -1; s[1]++; starts.set(k, s);
+  }
   const ucdp = await ucdpAcd();
-  const gw = (x) => GW_FIX[+x] ?? cw.num(x);
+  const gw = (x) => gwId(cw, x);
   for (const r of ucdp) {
-    if (r.type_of_conflict !== '2' || +r.year <= 2014) continue;
+    if (r.type_of_conflict !== '2' || (+r.year <= 2014 && !r.intl)) continue; // earlier years come from COW's disputes, which leave out non-states
     for (const a of r.gwno_a.split(',')) for (const b of r.gwno_b.split(',')) add(gw(a.trim()), gw(b.trim()), UCDP_WEIGHT[+r.intensity_level] ?? 0, +r.year);
   }
-  return [...g.entries()].filter(([, v]) => v >= 0.05).map(([k, v]) => { const [a, b] = k.split('-'); return { a, b, g: +v.toFixed(3) }; });
+  return [...g.entries()].filter(([, v]) => v >= 0.05).map(([k, v]) => { const [a, b] = k.split('-'), [d, n] = starts.get(k) ?? [0, 0]; return { a, b, g: +v.toFixed(3), first: +(d / (n + 2)).toFixed(2) }; });
 }
 
 // --- UCDP armed conflicts: conflicts under way at the reference year, base rates, battle deaths ----------------
 // Nuclear-armed states (SIPRI Yearbook 2023; Israel's arsenal is undeclared but documented there).
 const NUCLEAR = ['USA', 'RUS', 'CHN', 'FRA', 'GBR', 'IND', 'PAK', 'ISR', 'PRK'];
 async function conflicts(countries) {
-  const cw = await cowCrosswalk(countries), gw = (x) => GW_FIX[+x] ?? cw.num(x);
+  const cw = await cowCrosswalk(countries), gw = (x) => gwId(cw, x);
   const ids = (list) => [...new Set(list.split(',').map((x) => x.trim()).filter(Boolean).map(gw).filter(Boolean))];
   const acd = await ucdpAcd();
-  const brd = csvRows(await unz('ucdp_brd_261.zip', 'https://ucdp.uu.se/downloads/brd/ucdp-brd-conf-261-csv.zip', 'BattleDeaths_v26_1_conf.csv'));
+  const brd = csvRows(await unz('ucdp_brd_261.zip', 'https://ucdp.uu.se/downloads/brd/ucdp-brd-conf-261-csv.zip', 'BattleDeaths_v26_1_conf.csv')).map(abroad), quarter = await lastQuarter(gw);
   const deaths = new Map(brd.map((r) => [`${r.conflict_id}|${r.year}`, +r.bd_best]));
   const W1 = REF_YEAR, W0 = REF_YEAR - 33, D0 = Math.max(1989, W0); // battle deaths are recorded from 1989
   const q = (a, ps) => { a = a.slice().sort((x, y) => x - y); return Object.fromEntries(ps.map((p) => [`q${Math.round(p * 100)}`, +(a[Math.floor(p * (a.length - 1))] ?? NaN).toFixed(2)])); };
@@ -419,10 +391,13 @@ async function conflicts(countries) {
   // under way at the reference year (active that year and the episode not ended within it)
   const active = [];
   for (const e of eps.values()) {
-    const r = acd.find((x) => x.conflict_id === e.r.conflict_id && x.start_date2 === e.r.start_date2 && +x.year === W1);
-    if (!r || e.r.type_of_conflict !== '2' || (r.ep_end === '1')) continue;
-    const a = ids(r.gwno_a), b = ids(r.gwno_b);
-    if (a.length && b.length) active.push({ kind: 'interstate', a, b, loc: b[0], start: e.r.start_date2, goal: r.incompatibility === '2' ? 'government' : 'territory', deaths: deaths.get(`${r.conflict_id}|${W1}`) ?? 25, name: r.territory_name || null, intensity: +r.intensity_level });
+    const r = acd.find((x) => x.conflict_id === e.r.conflict_id && x.start_date2 === e.r.start_date2 && +x.year === W1), now = quarter.get(e.r.conflict_id);
+    // UCDP closes a conflict only once a whole quiet year has followed: here a war is under way if its last quarter was bloody
+    // enough for 25 deaths a year, goes on at that quarter's pace, and is fought where most people died
+    if (!r || e.r.type_of_conflict !== '2' || r.ep_end === '1' || !(now?.rate >= 25)) continue;
+    let a = ids(r.gwno_a), b = ids(r.gwno_b);
+    if (!r.intl && a.includes(now.at)) [a, b] = [b, a];
+    if (a.length && b.length) active.push({ kind: 'interstate', a, b, loc: r.intl || !b.includes(now.at) ? b[0] : now.at, start: e.r.start_date2, goal: r.incompatibility === '2' ? 'government' : 'territory', deaths: now.rate, name: r.territory_name || null, intensity: +r.intensity_level });
   }
   const r0ok = (t) => !/^(Islamic State|Fatah|Hamas)/i.test(t); // territory names, not group names
   for (const s of spells.filter((x) => x.last === W1)) {
@@ -433,7 +408,7 @@ async function conflicts(countries) {
     active.push({
       kind: 'civil', a: [s.loc, ...new Set(rows.flatMap((r) => small(r.gwno_a_2nd)))].filter((v, i, arr) => arr.indexOf(v) === i), b: [...new Set(rows.flatMap((r) => small(r.gwno_b_2nd)))].filter((x) => x !== s.loc),
       loc: s.loc, start: `${s.start}-01-01`, goal: rows.some((r) => r.incompatibility !== '1') ? 'government' : 'territory',
-      deaths: d.reduce((x, y) => x + y, 0), territory: rows.map((r) => r.territory_name).find((t) => t && r0ok(t)) ?? null, name: (() => { const g = main.side_b.split(',').map((x) => x.trim()); return g.length > 3 ? `${g.slice(0, 2).join(', ')} and others` : g.join(', '); })(), intensity: Math.max(...rows.map((r) => +r.intensity_level)),
+      deaths: Math.max(25, rows.reduce((x, r) => x + (quarter.get(r.conflict_id)?.rate ?? 0), 0)), territory: rows.map((r) => r.territory_name).find((t) => t && r0ok(t)) ?? null, name: (() => { const g = main.side_b.split(',').map((x) => x.trim()); return g.length > 3 ? `${g.slice(0, 2).join(', ')} and others` : g.join(', '); })(), intensity: Math.max(...rows.map((r) => +r.intensity_level)),
     });
   }
   return {
@@ -446,30 +421,33 @@ async function conflicts(countries) {
   };
 }
 
-// --- International organisations (curated from the organisations' membership pages; joining year, leaving year) ---
-// Members as ISO3:joined[-left]; suspended: members suspended at the end of the year (AU and ECOWAS suspend after coups).
-const ORGS = [
-  { id: 'EU', name: 'European Union', kind: 'trade', url: 'https://european-union.europa.eu/principles-countries-history/eu-countries_en',
-    members: 'BEL:1958 FRA:1958 DEU:1958 ITA:1958 LUX:1958 NLD:1958 DNK:1973 IRL:1973 GBR:1973-2020 GRC:1981 ESP:1986 PRT:1986 AUT:1995 FIN:1995 SWE:1995 CYP:2004 CZE:2004 EST:2004 HUN:2004 LVA:2004 LTU:2004 MLT:2004 POL:2004 SVK:2004 SVN:2004 BGR:2007 ROU:2007 HRV:2013', suspended: {} },
-  { id: 'AU', name: 'African Union', kind: 'political', url: 'https://au.int/en/member_states/countryprofiles2',
-    members: 'DZA:1963 BEN:1963 BFA:1963 BDI:1963 CMR:1963 CAF:1963 TCD:1963 COG:1963 COD:1963 CIV:1963 EGY:1963 ETH:1963 GAB:1963 GHA:1963 GIN:1963 LBR:1963 LBY:1963 MDG:1963 MLI:1963 MRT:1963 NER:1963 NGA:1963 RWA:1963 SEN:1963 SLE:1963 SOM:1963 SDN:1963 TGO:1963 TUN:1963 UGA:1963 TZA:1963 KEN:1963 MWI:1964 ZMB:1964 GMB:1965 BWA:1966 LSO:1966 MUS:1968 SWZ:1968 GNQ:1968 GNB:1973 AGO:1975 CPV:1975 COM:1975 MOZ:1975 STP:1975 SYC:1976 DJI:1977 ZWE:1980 ESH:1982 NAM:1990 ERI:1993 ZAF:1994 SSD:2011 MAR:2017',
-    suspended: { 2023: ['MLI', 'GIN', 'SDN', 'BFA', 'NER', 'GAB'] } },
-  { id: 'ECOWAS', name: 'ECOWAS', kind: 'trade', url: 'https://ecowas.int/member-states/',
-    members: 'BEN:1975 BFA:1975 CIV:1975 GMB:1975 GHA:1975 GIN:1975 GNB:1975 LBR:1975 MLI:1975 MRT:1975-2000 NER:1975 NGA:1975 SEN:1975 SLE:1975 TGO:1975 CPV:1977',
-    suspended: { 2023: ['MLI', 'GIN', 'BFA', 'NER'] } },
-  { id: 'ASEAN', name: 'ASEAN', kind: 'trade', url: 'https://asean.org/member-states/',
-    members: 'IDN:1967 MYS:1967 PHL:1967 SGP:1967 THA:1967 BRN:1984 VNM:1995 LAO:1997 MMR:1997 KHM:1999', suspended: {} },
-  { id: 'MERCOSUR', name: 'Mercosur', kind: 'trade', url: 'https://www.mercosur.int/en/about-mercosur/mercosur-countries/',
-    members: 'ARG:1991 BRA:1991 PRY:1991 URY:1991 VEN:2012', suspended: { 2023: ['VEN'] } },
-  { id: 'OPEC', name: 'OPEC', kind: 'economic', url: 'https://www.opec.org/opec_web/en/about_us/25.htm',
-    members: 'IRN:1960 IRQ:1960 KWT:1960 SAU:1960 VEN:1960 QAT:1961-2019 IDN:1962-2016 LBY:1962 ARE:1967 DZA:1969 NGA:1971 ECU:1973-2020 GAB:2016 AGO:2007 GNQ:2017 COG:2018', suspended: {} },
-  { id: 'OECD', name: 'OECD', kind: 'club', url: 'https://www.oecd.org/en/about/members-partners.html',
-    members: 'AUT:1961 BEL:1961 CAN:1961 DNK:1961 FRA:1961 DEU:1961 GRC:1961 ISL:1961 IRL:1961 ITA:1961 LUX:1961 NLD:1961 NOR:1961 PRT:1961 ESP:1961 SWE:1961 CHE:1961 TUR:1961 GBR:1961 USA:1961 JPN:1964 FIN:1969 AUS:1971 NZL:1973 MEX:1994 CZE:1995 HUN:1996 POL:1996 KOR:1996 SVK:2000 CHL:2010 SVN:2010 ISR:2010 EST:2010 LVA:2016 LTU:2018 COL:2020 CRI:2021', suspended: {} },
-  { id: 'BRICS', name: 'BRICS', kind: 'club', url: 'https://www.gov.br/mre/en/subjects/international-mechanisms/brics',
-    members: 'BRA:2009 RUS:2009 IND:2009 CHN:2009 ZAF:2010', suspended: {} },
-  { id: 'SCO', name: 'Shanghai Cooperation Organisation', kind: 'club', url: 'https://eng.sectsco.org/',
-    members: 'CHN:2001 RUS:2001 KAZ:2001 KGZ:2001 TJK:2001 UZB:2001 IND:2017 PAK:2017 IRN:2023', suspended: {} },
-];
+// --- Refugees (UNHCR) ------------------------------------------------------------------------------------------
+const SEALED = ['PSE']; // borders closed to those fleeing (UN OCHA, Gaza): people there cannot get out
+/** Refugees by origin and host at the reference year; and net migration without them, since the simulation moves refugees itself. */
+async function refugees(countries, regions, raw) {
+  const owner = Object.fromEntries(regions.map((r) => [r.dataCode, r.owner]));
+  const stocks = async (y) => {
+    const m = new Map(), d = JSON.parse(await cached(`unhcr_${y}.json`, `https://api.unhcr.org/population/v1/population/?limit=10000&page=1&year=${y}&coo_all=true&coa_all=true`));
+    if (d.maxPages > 1) throw new Error('UNHCR: more than one page');
+    for (const r of d.items) {
+      const o = owner[r.coo_iso], h = owner[r.coa_iso], n = (+r.refugees || 0) + (+r.oip || 0);
+      if (o && h && o !== h && n > 0) m.set(`${o}|${h}`, (m.get(`${o}|${h}`) ?? 0) + n);
+    }
+    return m;
+  };
+  const now = await stocks(REF_YEAR), before = await stocks(MIN_YEAR - 1), years = REF_YEAR - MIN_YEAR + 1, flow = {}; // refugees arriving minus leaving, a year
+  for (const [m, s] of [[now, 1 / years], [before, -1 / years]]) for (const [k, n] of m) { const [o, h] = k.split('|'); flow[h] = (flow[h] ?? 0) + s * n; flow[o] = (flow[o] ?? 0) - s * n; }
+  for (const c of countries) {
+    const obs = regions.filter((r) => r.owner === c.id).map((r) => raw[r.dataCode]).filter(Boolean);
+    if (!obs.length) continue;
+    // sources disagree, so flight can explain all of the recorded movement but never turn it round
+    const v = obs.reduce((s, o) => s + o.v, 0), w = v - (flow[c.id] ?? 0);
+    c.fields.netMigration = { v: Math.round(v > 0 ? Math.min(v, Math.max(0, w)) : Math.max(v, Math.min(0, w))), y: Math.max(...obs.map((o) => o.y)), s: 'WDI' };
+  }
+  return { stocks: [...now].filter(([, n]) => n >= 1000).sort((x, y) => y[1] - x[1]).map(([k, n]) => [...k.split('|'), n]), sealed: SEALED };
+}
+
+/** International organisations as they stood at the end of the reference year. */
 function organisations(countries) {
   const ids = new Set(countries.map((c) => c.id));
   return ORGS.map(({ members, suspended, ...o }) => {
@@ -578,7 +556,9 @@ async function archigos() {
 
 // --- UN General Assembly ideal points (foreign-policy position) ----------------------------
 async function ungaIdeal() {
-  const txt = await cached('unga_ideal.csv', 'https://dataverse.harvard.edu/api/access/datafile/14098429');
+  const txt = await cached('unga_ideal.csv', 'https://dataverse.harvard.edu/api/access/datafile/14098429').catch((e) => { console.warn(`UN ideal points: ${e.message}; using our copy of the years needed so far`); });
+  if (!txt) return Object.fromEntries(Object.entries(own('unga-ideal-points'))
+    .map(([iso, ys]) => [iso, Object.entries(ys).filter(([y]) => +y <= REF_YEAR && +y >= MIN_YEAR).map(([y, v]) => ({ v, y: +y })).at(-1)]).filter(([, o]) => o));
   const [h, ...rows] = txt.trim().split(/\r?\n/);
   const k = h.split(',').map((x) => x.replace(/"/g, '')), iIso = k.indexOf('iso3c'), iY = k.indexOf('year'), iV = k.indexOf('IdealPointFP');
   const out = {};
@@ -865,11 +845,16 @@ async function growthVolatility() {
 }
 
 // --- IMF --------------------------------------------------------------------
-async function imfIndicator(code) {
+async function imfIndicator(code, sd = false) {
   const txt = await cached(`imf_${code}.json`, `https://www.imf.org/external/datamapper/api/v1/${code}`);
   const vals = JSON.parse(txt).values?.[code] || {};
   const best = {};
   for (const [iso, series] of Object.entries(vals)) {
+    if (sd) {
+      const g = Array.from({ length: VOL_TO - VOL_FROM + 1 }, (_, i) => series[VOL_FROM + i]).filter((v) => v != null), m = g.reduce((s, v) => s + v, 0) / g.length;
+      if (g.length >= 10) best[iso] = { v: Math.sqrt(g.reduce((s, v) => s + (v - m) ** 2, 0) / (g.length - 1)), y: VOL_TO };
+      continue;
+    }
     for (let y = REF_YEAR; y >= MIN_YEAR; y--) {
       if (series[y] != null) { best[iso] = { v: series[y], y }; break; }
     }
@@ -1015,10 +1000,15 @@ async function main() {
     process.stdout.write('.');
   }
   ind.growthSd = await growthVolatility();
+  // the IMF where the World Bank has nothing (Taiwan, South Sudan ...)
+  for (const [field, code, unit] of [['pop', 'LP', 1e6], ['gdp', 'NGDPD', 1e9], ['gdpPpp', 'PPPGDP', 1e9], ['inflation', 'PCPIPCH', 1], ['unemployment', 'LUR', 1], ['growthSd', 'NGDP_RPCH', null]])
+    for (const [k, o] of Object.entries(await imfIndicator(code, unit === null))) ind[field][IMF_ALIAS[k] || k] ??= { v: o.v * (unit ?? 1), y: o.y, s: 'IMF' };
   const vd = await vdem();
   ind.vdemEdi = vd.edi; ind.regimeRow = vd.row;
   ind.unIdeal = await ungaIdeal();
   Object.assign(ind, await education());
+  // Taiwan's own statistics: UN bodies and the World Bank leave it out
+  for (const [field, o] of Object.entries(TAIWAN[REF_YEAR] ?? {})) ind[field].TWN = o;
   const un = await wpp();
   ind.mac = un.mac;
   const gov = await wikidataGov([...new Set(regions.map((r) => r.wikidata).filter(Boolean))]);
@@ -1063,8 +1053,8 @@ async function main() {
         v = tw > 0 ? obs.reduce((s, x) => s + x.o.v * w(x.m, key), 0) / tw : obs[0].o.v;
       }
       // core member's year represents the field; mixed years across members are rare (small dependencies)
-      const y = (obs.find((x) => x.m === c.members[0]) || obs[0]).o.y;
-      c.fields[field] = { v: +v.toPrecision(6), y, s: src };
+      const { y, s } = (obs.find((x) => x.m === c.members[0]) || obs[0]).o;
+      c.fields[field] = { v: +v.toPrecision(6), y, s: s ?? src };
     }
     // Fallbacks for population and GDP: Natural Earth estimates (e.g. Taiwan, N. Cyprus, Somaliland, W. Sahara).
     for (const [field, neKey, neYear, mult] of [['pop', 'nePop', 'nePopYear', 1], ['gdp', 'neGdpMd', 'neGdpYear', 1e6]]) {
@@ -1188,7 +1178,7 @@ async function main() {
   const grievances = await conflictHistory(countries);
   const conflict = await conflicts(countries);
   const orgs = organisations(countries);
-  const crises = await bankingCrises(countries);
+  const crises = await bankingCrises(countries), refugee = await refugees(countries, regions, ind.netMigration);
   console.log('banking crises', JSON.stringify({ ...crises, lastCrisis: Object.keys(crises.lastCrisis).length }));
   const tradeFlows = await bilateralTrade(countries);
   console.log('bilateral trade', tradeFlows.pairs.length, 'pairs from', tradeFlows.reporters, 'reporters');
@@ -1196,15 +1186,15 @@ async function main() {
   for (const c of countries) c.rulingParty = ruling[c.id] ?? null;
   const lead = await leaders(regions, countries), arch = await archigos();
   for (const c of countries) c.leader = lead[c.id] ?? null;
+  for (const c of countries) { const e = ELECTIONS[REF_YEAR]?.[c.id]; c.elections = e ? { last: e.last, next: e.next, term: e.term, s: 'ELECTIONS' } : null; }
   console.log('leaders', Object.keys(lead).length, ['USA', 'CHN', 'RUS', 'IND', 'GBR', 'DEU', 'SAU', 'FRA'].map((id) => `${id}:${lead[id]?.name}`).join(' '), 'archigos', JSON.stringify(arch));
   console.log('ruling parties', Object.keys(ruling).length, ['IND', 'DEU', 'USA', 'GBR', 'TUR', 'CHN'].map((id) => `${id}:${ruling[id]?.name}/${ruling[id]?.family}`).join(' '));
   console.log('organisations', orgs.map((o) => `${o.id}:${o.members.length}${o.members.some((m) => m.suspended) ? '(' + o.members.filter((m) => m.suspended).length + ' suspended)' : ''}`).join(' '));
   console.log('conflict', JSON.stringify({ ...conflict, active: conflict.active.length }), conflict.active.map((x) => `${x.kind[0]}:${x.loc}${x.kind === 'interstate' ? '<' + x.a : ''}:${x.deaths}`).join(' '));
   console.log('grievances', grievances.length, 'pairs; top', grievances.sort((x, y) => y.g - x.g).slice(0, 8).map((x) => `${x.a}-${x.b} ${x.g}`).join(', '));
   const ids = new Set(countries.map((c) => c.id));
-  const sanctionYear = REF_YEAR >= 2022 ? 2023 : 2000;
-  if (REF_YEAR !== sanctionYear) console.warn(`sanctions list is for ${sanctionYear}, reference year ${REF_YEAR}`);
-  const sanctions = SANCTIONS[sanctionYear].flatMap((p) => p.senders.flatMap(([s, intensity]) =>
+  if (!SANCTIONS[REF_YEAR]) throw new Error(`scripts/facts.mjs has no sanctions for ${REF_YEAR}`);
+  const sanctions = SANCTIONS[REF_YEAR].flatMap((p) => p.senders.flatMap(([s, intensity]) =>
     [{ sender: s, target: p.target, intensity, since: p.since, programme: p.programme }]));
   // 'UN' = Security Council regime: one collective sender (the model treats it as a country-level status)
   for (const s of sanctions) if ((s.sender !== 'UN' && !ids.has(s.sender)) || !ids.has(s.target)) throw new Error(`sanction: unknown country ${s.sender}->${s.target}`);
@@ -1247,8 +1237,8 @@ async function main() {
       generated: new Date().toISOString().slice(0, 10), sources: SOURCES,
       indicators: Object.fromEntries(Object.entries(allFields).map(([k, [s, code, agg]]) => [k, { source: s, code, agg }])),
       curves, coverage, baseRates: { ...vd.baseRates, alliances: al.rates }, secularisation,
-      diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: sanctionYear, foreignPolicy, grievances, disputes: openDisputes(countries) },
-      tradeFlows, crises, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
+      diplomacy: { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes, sanctions, sanctionsAsOf: REF_YEAR, foreignPolicy, grievances, disputes: openDisputes(countries) },
+      refugees: refugee, tradeFlows, crises, unProjections, leaders: { archigos: arch }, conflict, organisations: orgs, ethnic: { year: eth.year, rates: eth.rates },
       religions: RELIGIONS.map(([, label, family]) => ({ label, family })),
     },
     countries: countries.map(({ members, ...c }) => c),
@@ -1280,13 +1270,15 @@ function fillArmies(countries) {
   }
 }
 
-/** Refresh only the treaties, disputes and missing armies of an existing baseline (npm run data -- [--year Y] --relations):
- *  needs ATOP and COW alone. */
+/** Refresh only the treaties, disputes, missing armies, wars and refugees of an existing baseline
+ *  (npm run data -- [--year Y] --relations): needs ATOP, COW, UCDP, UNHCR and one World Bank series. */
 async function refreshRelations() {
   const f = path.join(OUT, OUT_NAME), b = JSON.parse(fs.readFileSync(f, 'utf8')), al = await alliances(b.countries);
   fillArmies(b.countries); b.meta.sources = SOURCES; b.meta.diplomacy.disputes = openDisputes(b.countries);
   Object.assign(b.meta.diplomacy, { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes });
   b.meta.baseRates.alliances = al.rates;
+  b.meta.diplomacy.grievances = await conflictHistory(b.countries); b.meta.conflict = await conflicts(b.countries);
+  b.meta.refugees = await refugees(b.countries, b.regions, await wbIndicator(WDI.netMigration[1], 'WDI', 'mean'));
   fs.writeFileSync(f, JSON.stringify(b));
   console.log(OUT_NAME, b.meta.diplomacy.disputes.length, 'disputes;', al.treaties.length, 'treaties;', JSON.stringify(al.rates), al.notes.join('; '));
 }

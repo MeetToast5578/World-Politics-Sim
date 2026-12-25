@@ -13,8 +13,7 @@ describe('diplomacy', () => {
     expect(trust('RUS', 'UKR')).toBeLessThan(-0.6);
     expect(trust('IND', 'PAK')).toBeLessThan(-0.6);
     const nato = sim.st.treaties.find((t) => t.label === 'NATO')!;
-    expect(nato.members).toContain(id('FIN'));
-    expect(nato.members).not.toContain(id('SWE')); // joined March 2024, after the baseline
+    for (const x of ['FIN', 'SWE']) expect(nato.members).toContain(id(x)); // joined in 2023 and 2024, after ATOP's last year
   });
   it('one-sided defence promises are kept: the USA defends Japan, Japan does not promise to defend the USA', () => {
     const pact = (a: string, c: string) => sim.st.treaties.find((t) => t.members.length === 2 && t.members.includes(id(a)) && t.members.includes(id(c)));

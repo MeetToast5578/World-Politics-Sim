@@ -1,6 +1,7 @@
 // Shape of public/data/baseline.json (produced by scripts/build-data.mjs).
 
-export type SourceId = 'NE' | 'WDI' | 'WGI' | 'IMF' | 'WD' | 'NE_EST' | 'IMPUTED' | 'DERIVED' | 'VDEM' | 'WRP' | 'PROXY' | 'CIA_WFB' | 'ATOP' | 'UNGA' | 'CURATED' | 'UCDP' | 'SIPRI' | 'ORGS' | 'FLAGS' | 'HDR' | 'HCI' | 'EPR' | 'WPP' | 'ARCHIGOS' | 'IMF_IMTS' | 'GFDD' | 'WMEAT';
+/** Key of Baseline.meta.sources. */
+export type SourceId = string;
 
 /** A sourced observation: value, reference year, source. */
 export interface Obs { v: number; y: number; s: SourceId }
@@ -30,6 +31,8 @@ export interface BaselineCountry {
   /** the leader at the end of the reference year (Wikidata; head of state in presidential, semi-presidential,
    *  one-party and military systems, head of government otherwise); null where unknown */
   leader?: { name: string; born: number; since: string | null; role: 'hos' | 'hog'; s: SourceId } | null;
+  /** elections that decide who governs: the last before the start, the next due (null: overdue, none called), years between them */
+  elections?: { last: string | null; next: string | null; term: number | null; s: SourceId } | null;
   /** map colour derived from the flag (FLAGS), toned for the map; new states inherit their parent's */
   colour?: string;
 }
@@ -78,10 +81,12 @@ export interface Baseline {
       sanctions: { sender: string; target: string; intensity: number; since: number; programme: string }[];
       foreignPolicy: { slopeOnDemocracy: number; r2: number; n: number };
       /** Initial grievance per pair from conflict history (MIDs to 2014, UCDP interstate conflicts after). */
-      grievances: { a: string; b: string; g: number }[];
+      grievances: { a: string; b: string; g: number; /** who used to start their clashes: 1 always a, -1 always b */ first: number }[];
       /** Quarrels no settlement has ended. w: 1 a claim to the whole country (or its existence), 0.5 contested, 0.25 dormant. */
       disputes: { a: string; b: string; w: number; since: number; over: string }[];
     };
+    /** Refugees at the reference year (UNHCR): [origin, host, people]; sealed: countries nobody can leave. */
+    refugees: { stocks: [string, string, number][]; sealed: string[] };
     /** UCDP armed conflicts: those under way at the reference year, and observed rates over the 34 years before it. */
     /** UN WPP 2024 medium-variant projections per country (validation only; the simulation never reads them) */
     /** Bilateral goods trade at the reference year (IMF IMTS): [country id, country id, X_ab + X_ba in USD], each

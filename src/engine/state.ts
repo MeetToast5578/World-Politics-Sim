@@ -20,13 +20,14 @@ export const FIELDS = [
   'debt', 'revShare', 'civShare', 'pb0', 'debtRatio0', 'revUsed', 'civUsed', 'milUsed', 'revRef', 'civRef',
   // military
   'milexShare', 'milCap', 'afRate', 'milex0',
-  // armed conflict: warLoad = log(1 + battle deaths per person-year on the territory / 1e-4); warMem: conflict-trap memory
-  'warLoad', 'warLoad0', 'warMem',
+  // armed conflict: warLoad = log(1 + battle deaths per person-year on the territory / 1e-4); warMem: conflict-trap memory;
+  // warUsed: the warLoad the economy has adapted to
+  'warLoad', 'warLoad0', 'warUsed', 'warMem',
   // religion (indices of the composition in WorldState.religion)
   'relFrac', 'relPolar', 'secCeil',
   // politics
   'demo', 'demo0', 'regime', 'approval', 'legit', 'legit0', 'perf', 'unrest', 'unrest0', 'ideology', 'govYears', 'govTerms',
-  'nextElection', 'coupMem', 'growthEma', 'growthLong', 'misery0', 'youth0', 'polar0', 'rev0',
+  'nextElection', 'termYears', 'coupMem', 'growthEma', 'growthLong', 'misery0', 'youth0', 'polar0', 'rev0',
   // parties (systems/parties.ts): vote shares of the eight families, governing family (−1 military, −2 council),
   // governing coalition (bitmask), dominant religion family code, proportional representation (1) or not (0)
   'v0', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'govLead', 'govMask', 'relFam', 'propRep',
@@ -126,6 +127,7 @@ export interface WorldState {
   pair: Record<PairField, Float64Array>; // diplomatic relations per pair (allocated once the pair list is built)
   treaties: Treaty[];            // defence treaties, members as country indices
   wars: War[];                   // armed conflicts under way
+  refugees: { o: number; h: number; n: number }[]; // refugees by country of origin and host
   newStates: NewState[];         // countries born during the simulation (index = baseline count + position)
   groups: EthnicGroup[];         // ethnic groups (systems/ethnic.ts)
   nOrg: number;                  // international organisations (baseline.meta.organisations)
@@ -149,7 +151,7 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
     version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, warSeq: 1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
-    pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
+    pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], refugees: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),
     provinceOwner: (() => { const ro = new Map(baseline.regions.map((r) => [r.id, r.owner == null ? -1 : idx.get(r.owner) ?? -1])); return Int16Array.from(baseline.provinces.map((p) => ro.get(p.region) ?? -1)); })(),
@@ -175,6 +177,7 @@ export function cloneState(st: WorldState): WorldState {
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, st.pair[k].slice()])) as Record<PairField, Float64Array>,
     treaties: st.treaties.map((t) => ({ ...t, members: t.members.slice(), ...(t.pledged && { pledged: t.pledged.slice() }) })),
     wars: st.wars.map((w) => ({ ...w, a: w.a.slice(), b: w.b.slice(), held: w.held.slice() })),
+    refugees: st.refugees.map((r) => ({ ...r })),
     newStates: st.newStates.map((s) => ({ ...s, provinces: s.provinces.slice(), neighbors: s.neighbors.slice() })),
     groups: st.groups.map((g) => ({ ...g, home: g.home.slice() })),
     orgIds: st.orgIds.slice(), orgMember: st.orgMember.slice(), orgMember0: st.orgMember0.slice(),
@@ -200,6 +203,7 @@ export function hashState(st: WorldState): string {
   for (const k of PAIR_FIELDS) mix(new Uint8Array(st.pair[k].buffer));
   mix(enc.encode(JSON.stringify(st.treaties)));
   mix(enc.encode(JSON.stringify(st.wars)));
+  mix(enc.encode(JSON.stringify(st.refugees)));
   mix(enc.encode(JSON.stringify(st.newStates)));
   mix(enc.encode(JSON.stringify(st.groups)));
   mix(st.orgMember); mix(st.orgMember0);

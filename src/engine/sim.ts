@@ -29,6 +29,7 @@ import { initPolitics, politicsQuarterly } from './systems/politics';
 import { buildPairs, initDiplomacy, diplomacyYearly, applyTradeEffects, baselineSanction, type PairNet } from './systems/diplomacy';
 import { PAIR_FIELDS, type PairField } from './state';
 import { chronicleQuarterly, chronicleYearly } from './systems/chronicle';
+import { initRefugees, refugeesYearly } from './systems/refugees';
 import { buildConflictNet, initConflict, conflictMonthly, conflictYearly, transferTerritory, type ConflictNet, type SecessionRequest } from './systems/conflict';
 import { extendBaseline, extendTrade, extendPairs, growState, type NewState } from './systems/secession';
 import { initOrganisations, organisationsYearly } from './systems/organisations';
@@ -81,6 +82,7 @@ export class Simulation {
     initLeaders(this.st, baseline, this.params);
     initEthnic(this.st, baseline, this.params);
     initConflict(this.st, baseline, this.params, this.cnet, this.pairs);
+    initRefugees(this.st, baseline);
     chronicleYearly(this.st); // establishes milestone levels at t0 without emitting
     this.recordHistory();
   }
@@ -128,6 +130,7 @@ export class Simulation {
       organisationsYearly(st, this.baseline, p, this.rngs.organisations, this.pairs);
       leadersYearly(st, p, this.rngs.leaders);
       ethnicYearly(st, this.baseline, p, this.rngs.ethnic);
+      refugeesYearly(st, p);
       conflictYearly(st, p, this.rngs.conflict, this.cnet, this.pairs);
       applyTradeEffects(st, p, this.trade, this.pairs); // new wars cut trust between belligerents: trade follows at once
       chronicleYearly(st);

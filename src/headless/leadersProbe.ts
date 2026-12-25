@@ -15,7 +15,7 @@ for (let s = 1; s <= seeds; s++) {
   realStart += sim.st.f.leaderReal.reduce((a, x) => a + x, 0);
   for (let y = 1; y <= years; y++) {
     const st = sim.st, n0 = st.n, since = st.f.leaderSince.slice(), born = st.f.leaderBorn.slice(), real = st.f.leaderReal.slice(), ev0 = st.events.length;
-    sim.advanceTo(daysFromCivil(2024 + y, 1, 1));
+    sim.advanceTo(daysFromCivil(b.meta.referenceYear + 1 + y, 1, 1));
     const f = sim.st.f, ev = sim.st.events.slice(ev0);
     for (let c = 0; c < n0; c++) {
       if (f.leaderSince[c] === since[c]) continue;
@@ -34,4 +34,4 @@ const N = tenure.length, sh = (k: string) => `${(100 * (exits[k] ?? 0) / N).toFi
 console.log(`${N} leader changes in ${seeds} worlds × ${years} years (${(N / seeds / years).toFixed(1)} a year)`);
 console.log(`how leaders left: regular ${sh('Regular')}, irregular ${sh('Irregular')}, natural death ${sh('Natural Death')}, ill health ${sh('Retired Due to Ill Health')}`);
 console.log(`median tenure ${med(tenure).toFixed(1)} years (Archigos ${A.medianTenure}; tenures of leaders in office at the start count from their real start); age at entry ${med(entry).toFixed(0)} (${A.medianEntryAge}), at exit ${med(exitAge).toFixed(0)} (${A.medianExitAge})`);
-console.log(`real leaders of 2023 still in office after ${years} years: ${(100 * (1 - realLeft / realStart)).toFixed(0)}%`);
+console.log(`real leaders of ${b.meta.referenceYear} still in office after ${years} years: ${(100 * (1 - realLeft / realStart)).toFixed(0)}%`);

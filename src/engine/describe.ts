@@ -25,7 +25,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
   const rebels = grp(x.group), treaty = treatyName(x.treaty), pact = treaty && (treaty === 'NATO' ? treaty : `the ${treaty}`);
   switch (e.k) {
     case 'oil_shock':
-      return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (2023 = 100). Exporters gain, importers pay more.`);
+      return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (100 at the start). Exporters gain, importers pay more.`);
     case 'inflation_high':
       return s(`Inflation tops 25% in ${c}`, `Prices are rising ${e.v!.toFixed(0)}% a year; people expected ${x.expected.toFixed(0)}%.`);
     case 'inflation_tamed':
@@ -104,6 +104,8 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
       return s(`Peace agreement ends the fighting in ${c}`, `After ${years(x.years)} and ${deaths(x.deaths)} battle deaths.`);
     case 'conflict_faded':
       return s(`Fighting dies down in ${c}`, `No side won; the conflict lasted ${years(x.years)} and cost ${deaths(x.deaths)} lives in battle.`);
+    case 'refugees_return':
+      return s(`Refugees return to ${c}`, `${people(e.v!)} came home in the first year of peace; ${people(x.abroad)} are still abroad.`);
     case 'war_started':
       return s(`${c} goes to war with ${o}`, `The two had ${relation(x.trust)}${x.grievance > 0.5 ? ' and a history of conflict' : ''}.`);
     case 'war_joined':
@@ -117,7 +119,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'regime_imposed':
       return s(`${c} installs a new government in ${o}`, `After defeating ${o}'s army.`);
     case 'banking_crisis':
-      return s(`Banking crisis in ${c}`, `Banks fail and the state steps in to rescue them.${x.contagion > 0.2 ? ` The crisis spread from trading partners (${pct(x.contagion)} of exports go to countries in crisis).` : ''}${x.gap < -0.02 ? ' The economy was already in recession.' : ''}${x.debt > 0.9 ? ' Public debt was already high.' : ''} The chance of this in a given year was ${pct(e.v!, 1)}.`);
+      return s(`Banking crisis in ${c}`, `Banks fail and the state steps in to rescue them.${x.contagion > 0.2 ? ` The crisis spread from trading partners (${pct(x.contagion)} of exports go to countries in crisis).` : ''}${x.gap < -0.02 ? ' The economy was already in recession.' : ''} The chance of this in a given year was ${pct(e.v!, 1)}.`);
     case 'banking_crisis_over':
       return s(`${c}'s banking crisis is over`, `After ${years(e.v!)} of credit crunch.`);
     case 'leader_died': {
@@ -158,7 +160,7 @@ export const IMPORTANCE: Record<string, number> = {
   rebels_won: 3, civil_war_escalated: 3, independence: 3,
   banking_crisis: 2, banking_crisis_over: 1, leader_died: 2, leader_retired: 1, leader_handover: 1, group_included: 2, group_excluded: 2, org_joined: 2, org_left: 2, org_suspended: 2, org_readmitted: 1, coup: 3, revolution: 3, regime_overthrown: 3, sovereign_default: 3, alliance_joined: 3, alliance_left: 3, alliance_formed: 3,
   gdp_rank_up: 2, democratization: 2, autocratization: 2, government_collapse: 2, election_lost: 2, diplomatic_crisis: 2, dispute_settled: 2, sanctions_imposed: 2, un_sanctions_lifted: 2,
-  civil_war_started: 2, civil_war_won: 2, autonomy_won: 2, peace_deal: 2, conflict_faded: 1,
+  civil_war_started: 2, civil_war_won: 2, autonomy_won: 2, peace_deal: 2, conflict_faded: 1, refugees_return: 1,
   pop_peak: 2, inflation_high: 2, recession_start: 2, protests: 2, coup_failed: 2, elections_restored: 2,
   election_won: 1, recession_end: 1, debt_above: 1, pop_above: 1, pop_below: 1, sanctions_lifted: 1, inflation_tamed: 1,
 };

@@ -14,8 +14,8 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Save / load, rewind (by replay), branching timelines | implemented |
 | Demography: single-year age × sex cohort-component model, Siler life tables, migration, demographic transition | implemented (Phase 2, see §3.1) |
 | Economy: growth + diffusion, business cycles with world shock, trade network, oil price, inflation, sectors, public debt, default | implemented (Phase 2, see §3.2) |
-| Backtest 2000→2023 with naive benchmarks, ensemble coverage, sensitivity analysis | implemented (`docs/BACKTEST.md`) |
-| Calibration: growth parameters fitted on 2000→2010 and tested out of sample on 2010→2023; persistent growth regimes sized by an accuracy budget | first round implemented (`docs/CALIBRATION.md`) |
+| Backtest 2000→2025 with naive benchmarks, ensemble coverage, sensitivity analysis | implemented (`docs/BACKTEST.md`) |
+| Calibration: growth parameters fitted on 2000→2010 and tested out of sample on 2010→2025; persistent growth regimes sized by an accuracy budget | first round implemented (`docs/CALIBRATION.md`) |
 | Military capital stock (perpetual inventory of spending) | implemented; sets fighting strength (§3.6) |
 | Chronicle/news events carrying their causal inputs | implemented |
 | Observer UI: light, plain-language atlas of provinces with country names, animated news ripples, pulsing conflicts, marching front lines, occupied and rebel-held hatching; 35 map modes (8 featured), history bar with rewind, tabbed country view, world summary, news with explanations | implemented |
@@ -27,12 +27,12 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Ethnic groups (Ethnic Power Relations): 745 politically relevant groups with size, access to power and homeland provinces; exclusion raises civil-war risk, separatist wars start in homelands, groups gain and lose power, move with secession | implemented (see §3.10) |
 | Leaders: the real leader of every country at the start (Wikidata), simulated successors after every change of government, party handovers, death and ill health in office, succession crises in autocracies; checked against Archigos | implemented (see §3.11); elites as separate actors still planned |
 | Inequality and poverty: Gini from World Bank surveys, share under $3 a day from a lognormal income distribution that moves with growth and inequality; poverty raises unrest | implemented (see §3.12) |
-| Banking crises: onsets driven by recessions, inflation, debt, contagion through trade and a global financial cycle; lasting output loss and bank-rescue costs; checked against Laeven & Valencia | implemented (see §3.13) |
+| Banking crises: onsets driven by recessions, inflation, contagion through trade and a global financial cycle; lasting output loss and bank-rescue costs; checked against Laeven & Valencia | implemented (see §3.13) |
 | Map colours from each country's flag, neighbours kept distinct | implemented |
 | Technology, environment, culture/ideology | design only (Phase 5); full order of remaining work in `docs/REALISM_PLAN.md` |
 
 Regime, democracy, approval, legitimacy, unrest, religion, relations, alliances and sanctions now evolve in the
-simulation, and so do armed conflicts (starting from the 33 under way at the end of 2023). The constitutional form (Wikidata) and WGI governance scores remain static
+simulation, and so do armed conflicts (starting from the 36 under way at the end of 2025). The constitutional form (Wikidata) and WGI governance scores remain static
 baseline data, and the UI labels them as such. Governing-party orientation has no open data source and is drawn at the
 start; the UI marks it "drawn".
 
@@ -165,7 +165,9 @@ s   = s_struct + 1.0·gap                              s_struct relaxes yearly t
 ln A' = ln A + [g_F + λ·θ·max(0, ω(ln A_F − ln A) + (1−ω)(ln Ā_imports − ln A))]·Δt
         g_F = 1%, λ = 2%, θ = logistic(1.5·WGI effectiveness), ω = 0.5, Ā_imports = import-weighted partner TFP
 u_c' = ρ u_c + σ_c(√w ε_world + √(1−w) ε_c)            domestic cycle; ρ = 0.8, w = 0.25, σ_c = growth volatility
-        that foreign demand, oil, crises and politics do not already explain
+        that foreign demand, oil, crises and politics do not already explain; half of a country's past distance from the
+        usual volatility carries over (slope 0.53 between 1980-2000 and 2001-2019, World Bank)
+        ε is lopsided: small gains, rare deep falls (Tukey's h = 0.4 on the negative half, cut at −8)
 D_j  = ln A_j + gap_j − expected_j                      expected grows as usual and follows a jump over 5 years
 gap  = u_c + 1.5·Σ_j (X_cj / Y_c) D_j / (1 + X_c / Y_c) + 0.5·oilExp_c·ln(P_oil)     last quarter's D: round by round
 ln P_oil' = AR(1) with ρ = 0.95 and s.d. 0.10, + 2·(world D)    oilExp = hydrocarbon rents − 0.06 × energy-import share
@@ -187,8 +189,8 @@ partners (symmetrised). τ_ij is the pair's observed intensity (X_ij + X_ji)/(Y_
 (IMTS) at the reference year; pairs and countries without data (8 small entities) use the gravity factor
 D_ij^(−1) · e^(0.6·contiguity) scaled to the same units by the median ratio over observed pairs. A new state inherits
 its parent's partner intensities. a, b are fitted by iterative proportional fitting so every country's exports and
-imports match its observed trade/GDP ratio. Out of sample (`npm run trade`: start 2010, compare 2023) 68% of each
-country's actual top-5 partners are in the model's top 5, against 42% with the gravity estimate used before. Dividing by world GDP (structural gravity) keeps shares stable under uniform
+imports match its observed trade/GDP ratio. Out of sample (`npm run trade`: start 2010, compare 2025) 67% of each
+country's actual top-5 partners are in the model's top 5, against 43% with the gravity estimate used before. Dividing by world GDP (structural gravity) keeps shares stable under uniform
 growth. The first version omitted this, and over two centuries export shares grew with world GDP until spillovers
 blew up; the 300-year NaN test now guards this.
 
@@ -250,6 +252,9 @@ uprisings  while unrest > 0.5: h ∝ (unrest − 0.5)·(1.5 − legitimacy)·e^(
 democracy  drift toward partners' average (diffusion), pull toward the country's own baseline (institutional
            persistence, τ = 30 y), noise, fat-tailed episodes (18%/yr, sd 0.06), erosion by popular incumbents in
            weak electoral regimes (aggrandisement), and a recovery when they lose elections (U-turns)
+elections  the real calendar at the start (last date, term and next date per country, `scripts/data/elections.json`), then
+           every term; put off while a foreign army fights a large war in the country (Ukraine since 2024); a country
+           without a known date draws one
 regime     categories from the democracy index with hysteresis (democratise > 0.50, autocratise < 0.46)
 policy     governing orientation moves revenue/GDP ±10% of its baseline; unrest above baseline costs output
 ```
@@ -354,12 +359,12 @@ sanctions" on North Korea when UN sanctions were modelled as 199 bilateral ones.
 
 **International organisations** (`systems/organisations.ts`, Phase 3c). Membership at the reference year is curated
 from the organisations' membership pages, with joining (and leaving) years so the 2000 baseline is right too: EU
-(27 in 2023), African Union (55; 6 suspended after coups), ECOWAS (15; 4 suspended), ASEAN, Mercosur (Venezuela
-suspended), OPEC, OECD, BRICS (5), SCO (9). Status per country and organisation: none, member, suspended, former.
+(27 in 2025), African Union (55; 7 suspended after coups), ECOWAS (12; 2 suspended), ASEAN (11), Mercosur (Venezuela
+suspended), OPEC, OECD, BRICS (10), SCO (10). Status per country and organisation: none, member, suspended, former.
 ```
 effects    relative to the start: trust + w per organisation two countries newly share (EU 0.3, BRICS 0.2, others
            0.1-0.15; a trust driver shown in the inspector), trade × e^w between members of a trade bloc (EU 0.5,
-           Mercosur 0.3, ASEAN 0.2, ECOWAS 0.15) — so joining or leaving moves trust and trade, and 2023 is reproduced
+           Mercosur 0.3, ASEAN 0.2, ECOWAS 0.15) — so joining or leaving moves trust and trade, and the start is reproduced
 suspend    AU and ECOWAS after a coup, an overthrow or an autocratic rebel victory in the past year; EU, Mercosur and
            OECD when democracy falls below half their threshold; readmission 50%/yr once elections are back; suspended
            ECOWAS members walk out at 25%/yr (Mali, Burkina Faso, Niger announced it in January 2024)
@@ -382,8 +387,9 @@ Unit: an armed conflict in UCDP's sense (organised violence with at least 25 bat
 rebels) or **interstate** (an attacker against a defender, each with allies; fighting is on the defender's territory).
 Territory is held and transferred by **province** (Natural Earth 1:10m admin-1, 4,595 units; population per
 province from Wikidata P1082 where available, 3,856 of them, scaled to the World Bank total; otherwise estimated from
-city populations and area). Initial state: the 33 conflicts under way at the end of 2023 in the UCDP/PRIO Armed Conflict Dataset v26.1 (Russia
-against Ukraine, Iran against Israel and 31 civil conflicts), with their 2023 battle deaths (UCDP Battle-Related Deaths
+city populations and area). Initial state: the 36 conflicts under way at the end of 2025 in the UCDP/PRIO Armed Conflict Dataset v26.1 (Russia
+against Ukraine, Israel in Gaza and Lebanon, Thailand against Cambodia, Pakistan against Afghanistan, and 31 civil
+conflicts), with their 2025 battle deaths (UCDP Battle-Related Deaths
 v26.1) as each conflict's intensity. Only Russia's occupation of Ukraine is curated (Donetsk, Luhansk and
 Zaporizhzhia; Crimea and Sevastopol are Russian provinces in Natural Earth's admin-1 data, which follows control on the
 ground); UCDP has no front lines.
@@ -399,8 +405,9 @@ onset      civil, per country-year (Fearon & Laitin 2003; Hegre & Sambanis 2006)
                  − 1.2 [allies] − 2.5 nuclear umbrella + 2.3 max unrest)
            weights from a Poisson fit of the 65 deadly clashes of 2001-2014 (COW MID 4.03); parity had no effect and was
            dropped; allies and nuclear weapons are assumptions (Bremer 1992; Russett & Oneal 2001).
-           c is solved at t0 so the expected world rate equals UCDP's 1990-2023 rate (civil 4.8 country onsets a year,
-           interstate 0.5 × 1.5, because the start is tenser than the 30 years after it). The attacker is the side with more usable force, discounted by democracy. Conflict memory
+           c is solved at t0 so the expected world rate equals UCDP's 1990-2025 rate (civil 4.2 country onsets a year,
+           interstate 0.82 × 1.7, because the start is tenser than the 30 years after it; countries already at war count,
+           since most of them are free again within a few years). The attacker is the side with more usable force, discounted by democracy. Conflict memory
            starts from the last year of internal conflict (UCDP) and decays over 10 years.
 allies     defence-treaty partners of the defender join with probability 0.2 · (1 + trust)/2 · reach (× 0.3 for
            multilateral treaties); of the attacker 0.05 ·…; members of a treaty with both sides stay out
@@ -416,9 +423,10 @@ deaths     battle deaths per year = exp(sev + lvl): sev drawn per war (civil: ln
            battle death across ages; 30 refugees per battle death move to land neighbours at peace, by population.
            Caps: battle deaths ≤ 1% of the population a year, refugees ≤ 0.4% a month (Syria's worst years ≈ 0.35%
            and ≈ 0.5%); without them, heavy-tailed draws emptied small countries in 300-year runs.
-damage     warLoad = ln(1 + battle deaths per person-year / 10⁻⁴) on the territory (≈ 3 for Ukraine 2023):
-           capital × e^(−0.05·warLoad·dt), productivity × e^(−0.01·warLoad·dt); unrest rises 0.3 per unit above the
-           2023 level. Belligerents' military spending moves toward 4% of GDP (+ up to 25% where the war is fought),
+damage     warLoad = ln(1 + battle deaths per person-year / 10⁻⁴) on the territory (≈ 3.8 for Ukraine in 2026):
+           capital × e^(−0.135·x·dt), productivity × e^(−0.027·x·dt), with x = the warLoad the economy has not adapted to
+           yet (it adapts within 2 years: Ukraine −29% in 2022, then +5%, +3%, +2%); unrest rises 0.3 per unit above the
+           level at the start. Belligerents' military spending moves toward 4% of GDP (+ up to 25% where the war is fought),
            then back to the pre-war level over ~5 years. Interstate wars add grievance (+1.5) and cut trust (−0.3)
            between the sides; both governments get a rally-round-the-flag bonus.
 ending     monthly hazard α/(τ + t) · (1 + score²): civil α = 0.95, τ = 2.5 years; interstate α = 2.1, τ = 1 year
@@ -441,19 +449,19 @@ nuclear    a nuclear-armed state (SIPRI 2023 list) whose own territory is > 25% 
 ```
 
 **Calibration** (10 worlds × the first 20 years, `npm run conflicts -- 10 20`; targets from the
-data build, UCDP 1990-2023):
+data build, UCDP 1990-2025):
 
 | Measure | Model | UCDP |
 |---|---|---|
-| civil conflict onsets per year (country level) | 5.27 | 4.8 |
-| countries with a civil conflict (average) | 36.0 | 30.2 |
-| civil spell length in calendar years, q25/q50/q75/q90 (wars started in the simulation) | 1/2/4/7 | 1/2/4/7 |
-| interstate onsets per year | 0.59 | 0.50 |
-| interstate duration in years, q25/q50/q75/q90 | 0.16/0.41/1.00/1.58 | 0/0.42/0.91/2.05 |
-| battle deaths per year (mean; median 58,600) | 83,200 | 64,800 |
-| civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 49 / 25 / 15 / 7% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
+| civil conflict onsets per year (country level) | 4.90 | 4.2 |
+| countries with a civil conflict (average) | 33.8 | 29.2 |
+| civil spell length in calendar years, q25/q50/q75/q90 (wars started in the simulation) | 1/2/4/6 | 1/2/4/7 |
+| interstate onsets per year | 0.93 | 0.82 |
+| interstate duration in years, q25/q50/q75/q90 | 0.16/0.33/0.75/1.42 | 0.01/0.44/1.38/6.89 |
+| battle deaths per year (mean; median 51,000) | 65,200 | 69,400 |
+| civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 55 / 22 / 14 / 4% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
 
-Over 50 years both onset rates fall (≈ 4.2 civil, ≈ 0.44 interstate a year) because incomes rise and old grievances
+Over 50 years both onset rates fall because incomes rise and old grievances
 fade; this is the model's mechanism, not a target. Extrapolated for centuries it ends in a world without armed
 conflict (around 2400 in a typical run), because income strongly lowers the civil-conflict hazard and incomes keep
 growing; whether conflict risk should depend on absolute or relative income is a question for Phase 6 calibration. The test suite checks these rates on 4 worlds × 20 years.
@@ -588,15 +596,16 @@ Data: systemic banking crises 1980 to min(reference year, 2017) (Laeven & Valenc
 rate 1.9% of country-years at risk, mean length 3.2 years, largest wave 22 (2008), growth in onset years 2.4 points
 below the three years before; each country's last crisis.
 
-Yearly onset log-odds = −8 × output gap + 0.3 per 10 points of inflation + 1.0 × (debt/GDP − 0.6)⁺ + 3 × export-weighted
+Yearly onset log-odds = −8 × output gap + 0.3 per 10 points of inflation + 3 × export-weighted
 share of partners in crisis + a global financial cycle (AR(1), ρ = 0.5, s.d. 0.8; Rey 2013) + an offset solved at t0
-(averaged over the cycle) so the onset rate matches. A crisis cuts TFP by 5% at onset and 1.5% in each later year
+(averaged over the cycle, with the usual number of partners in crisis) so the onset rate matches. Public debt plays no
+part: it does not foretell banking crises, private lending does (Jordà, Schularick & Taylor 2016), and lending is not
+modelled yet. A crisis cuts TFP by 3.5% at onset and 1.5% in each later year
 (lasting losses, Cerra & Saxena 2008; catch-up recovers part), adds 6.7% of GDP to public debt (bank rescue), and
 ends with hazard 1/3.2 a year. Unemployment, approval and unrest follow through the existing channels.
 
-Validation (`npm run crises`, 10 worlds × 30 years): onset rate 2.06% (1.92%), largest yearly wave 22 (22), growth drop
-2.56 points (2.43), mean length 2.8 years (3.2; runs end mid-crisis). With crises the 2000→2023 GDP backtest error
-fell from 30.0% to 26.7% and its bias from 9.9% to 4.4%.
+Validation (`npm run crises -- 8 25`): onset rate 1.72% (1.92%), largest yearly wave 17 (22), growth drop 2.63 points (2.43), mean
+length 2.9 years (3.2; runs end mid-crisis).
 
 ### 3.8 Optional narrative layer
 
@@ -677,7 +686,7 @@ The chronicle currently uses string-keyed memo maps and is the most expensive sy
 
 See `docs/DATA_SOURCES.md` for every source, licence, coverage count and override. Key points:
 
-* Baseline reference year 2023 (latest observation 2015–2023 per field, year recorded). Start date 2024-01-01.
+* Baseline reference year 2025 (latest observation 2017–2025 per field, year recorded). Start date 2026-01-01.
 * A second baseline for 2000 (`npm run data -- --year 2000`, observations 1992–2000) drives the backtest; it uses
   today's borders and entities and current Wikidata government forms (not used by the dynamics).
 * 200 political entities: 194 widely recognised states (UN members plus the Holy See), 4 partially recognised
@@ -688,7 +697,7 @@ See `docs/DATA_SOURCES.md` for every source, licence, coverage count and overrid
   countries receive identical absolute values). Military spending and armed forces are **not** imputed.
 * Country data and land neighbours come from Natural Earth's 1:50m countries (Crimea, Kashmir, etc. as in Natural
   Earth's default view). The map and territory are Natural Earth's 1:10m provinces, which follow control on the ground:
-  Crimea and Sevastopol are Russian provinces there, so the map shows them as Russia from the start, while 2023
+  Crimea and Sevastopol are Russian provinces there, so the map shows them as Russia from the start, while
   country statistics are the World Bank's. Maritime neighbours are not yet computed.
 
 **Data still missing for later phases**: UN WPP fertility/mortality schedules (Phase 2 uses WDI aggregates and
@@ -736,10 +745,10 @@ licence compatibility to check), terrain/elevation rasters (Natural Earth / ETOP
    on demand is planned but its data quality varies widely.
 8. **Cross-sectional relationships used as dynamics** (income → fertility/longevity, institutions → technology
    absorption) are correlations; treating them as causal mechanisms is an explicit modelling assumption.
-9. **The model is over-confident.** In the 2000→2023 backtest only 1-17% of actual outcomes fall inside the
-   ensemble's 10-90% band: the stochastic shocks are far smaller than real history's wars, crises, pandemics and
+9. **The model is over-confident.** In the 2000→2025 backtest 49% of actual GDP outcomes, 51% of democracy scores and
+   only 2-16% of the slow indicators fall inside the ensemble's 10-90% band: the stochastic shocks are far smaller than real history's wars, crises, pandemics and
    policy changes. Phase 3/4 mechanisms should widen the spread; until then single timelines understate uncertainty.
-10. **Growth parameters.** The backtest overshoots real GDP growth by ~12-15% (median) with literature-based defaults;
+10. **Growth parameters.** The backtest overshot real GDP growth by ~12-15% (median) before calibration and crises, by 4% now;
    halving catch-up speed or frontier growth removes the bias (sensitivity table). Part of the overshoot is the absence
    of crises; the rest is a calibration question for Phase 6, deliberately not tuned on this backtest.
 11. **Political parameters are weakly identified.** The politics weights reproduce aggregate base rates but many

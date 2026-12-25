@@ -45,6 +45,7 @@ const logistic = (x: number) => 1 / (1 + Math.exp(-x));
 export interface PairNet {
   i: Int32Array; j: Int32Array;           // i < j
   prox: Float64Array;                     // 1 if land neighbours, else exp(−distance / 2500 km)
+  first: Float64Array;                    // who started the pair's past clashes: 1 always i, −1 always j (COW MID)
   of: number[][];                         // pair indices per country
   idx: Int32Array;                        // dense n × n lookup: a * n + b → pair index, −1 if none (both orders)
   tradeK: Int32Array[];                   // [ki, kj]: index of j in i's trade partners and vice versa, −1 if none
@@ -86,7 +87,7 @@ export function buildPairs(b: Baseline, trade: TradeNet, milCap: Float64Array, p
   const powers = Array.from({ length: n }, (_, k) => k).sort((x, y) => milCap[y] - milCap[x] || x - y).slice(0, p.diplomacy.powers);
   for (const x of powers) for (const y of powers) add(x, y);
   const keys = [...set].sort((x, y) => x - y), P = keys.length;
-  const net: PairNet = { i: new Int32Array(P), j: new Int32Array(P), prox: new Float64Array(P), of: Array.from({ length: n }, () => []), idx: new Int32Array(n * n).fill(-1), tradeK: [] };
+  const net: PairNet = { i: new Int32Array(P), j: new Int32Array(P), prox: new Float64Array(P), first: new Float64Array(P), of: Array.from({ length: n }, () => []), idx: new Int32Array(n * n).fill(-1), tradeK: [] };
   const contig = contiguity(b);
   keys.forEach((k, q) => {
     const a = Math.floor(k / n), c = k % n;
@@ -94,6 +95,7 @@ export function buildPairs(b: Baseline, trade: TradeNet, milCap: Float64Array, p
     net.prox[q] = contig[a].has(b.countries[c].id) ? 1 : Math.exp(-km(b.countries[a].geo.centroid, b.countries[c].geo.centroid) / 2500);
     net.tradeK.push(Int32Array.from([trade.partners[a].indexOf(c), trade.partners[c].indexOf(a)]));
   });
+  for (const g of b.meta.diplomacy.grievances) { const a = idx.get(g.a)!, c = idx.get(g.b)!; net.first[net.idx[a * n + c]] = a < c ? g.first : -g.first; }
   return net;
 }
 

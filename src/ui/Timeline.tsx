@@ -86,7 +86,7 @@ export function Timeline({ startDay, day, events, branches, busy, weight, onRewi
           {ticks.map((t) => <span key={t} style={{ left: `${pos(daysFromCivil(t, 1, 1))}%` }}>{t}</span>)}
         </div>
       </div>
-      <p className="hint">{busy ? 'Going back in time…' : day > startDay ? 'Click the bar to go back to an earlier year. Marks show years with dramatic news from large countries.' : 'The simulation starts from real 2023 data.'}</p>
+      <p className="hint">{busy ? 'Going back in time…' : day > startDay ? 'Click the bar to go back to an earlier year. Marks show years with dramatic news from large countries.' : 'The simulation starts from real data.'}</p>
     </footer>
   );
 }
