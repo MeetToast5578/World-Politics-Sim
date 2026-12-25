@@ -19,7 +19,8 @@ the end of 2023, new civil and interstate wars at UCDP's historical rates, casua
 military aid, nuclear deterrence, peace deals, ceasefires, annexations of provinces shown on the map, rebel-held
 territory, and new states born from secession); education (adults' years of schooling, children's expected years
 and harmonised test scores, feeding productivity, fertility, democracy and civil-war risk); inequality and poverty
-(World Bank surveys; the share under $3 a day moves with growth and inequality); ethnic groups from Ethnic
+(World Bank surveys; the share under $3 a day moves with growth and inequality); banking crises that spread
+through trade and come in waves; ethnic groups from Ethnic
 Power Relations (745 groups, who holds power and who is shut out, homelands on the map), with exclusion driving
 rebellion and separatism; real leaders at the start (Biden, Xi, Putin, Modi…) who age, die, retire or are replaced,
 with succession crises in autocracies; an event
@@ -78,12 +79,16 @@ npm run leaders
 npm run trade
 ```
 
+```bash
+npm run crises
+```
+
 `npm run headless -- <years> <seed>` prints world aggregates per decade, the largest economies and the state hash.
 `npm run data` rebuilds the baseline from the public sources and `npm run data -- --year 2000` / `-- --year 2010` the backtest and calibration baselines
 (needs network; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)). `npm run backtest` regenerates `docs/BACKTEST.md`; `npm run calibrate` fits growth parameters on 2000→2010,
 tests them on 2010→2023 and writes `docs/CALIBRATION.md`; `npm run un` compares 2050 and 2100 with the UN's
 projections (`docs/UN_COMPARISON.md`); `npm run leaders` checks leader turnover against Archigos; `npm run trade` checks simulated trade partners in 2023
-against the IMF, starting from 2010.
+against the IMF, starting from 2010; `npm run crises` checks banking crises against Laeven & Valencia.
 
 ## Layout
 
