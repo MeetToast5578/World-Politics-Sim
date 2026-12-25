@@ -56,7 +56,9 @@ export const GLOBALS = ['oilLn', 'oilDln', 'coupBase', 'offCrisis', 'offSanction
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j. */
 export const PAIR_FIELDS = ['trust', 'trust0', 'grievance', 'sancIJ', 'sancJI'] as const;
 export type PairField = (typeof PAIR_FIELDS)[number];
-export interface Treaty { id: string; label: string | null; members: number[]; since: number }
+/** pledged: the members who promise to defend the others; absent when all of them do (one-sided: the USA for Japan). */
+export interface Treaty { id: string; label: string | null; members: number[]; since: number; pledged?: number[] }
+export const defenders = (t: Treaty) => t.pledged ?? t.members;
 export type Global = (typeof GLOBALS)[number];
 
 /** An armed conflict. Civil: a[0] is the government (a[1..] states fighting for it), b the rebels' state backers.
@@ -166,7 +168,7 @@ export function cloneState(st: WorldState): WorldState {
     g: { ...st.g },
     religion: st.religion.slice(),
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, st.pair[k].slice()])) as Record<PairField, Float64Array>,
-    treaties: st.treaties.map((t) => ({ ...t, members: t.members.slice() })),
+    treaties: st.treaties.map((t) => ({ ...t, members: t.members.slice(), ...(t.pledged && { pledged: t.pledged.slice() }) })),
     wars: st.wars.map((w) => ({ ...w, a: w.a.slice(), b: w.b.slice(), held: w.held.slice() })),
     newStates: st.newStates.map((s) => ({ ...s, provinces: s.provinces.slice(), neighbors: s.neighbors.slice() })),
     groups: st.groups.map((g) => ({ ...g, home: g.home.slice() })),

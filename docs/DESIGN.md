@@ -304,7 +304,7 @@ country panel shows the decomposition of every relationship's trust (the "why di
 | Diplomatic crisis | proximity, threat, grievance, distrust, unrest | ≈ 4/yr (ICB order of magnitude) | ≈ 2.9/yr |
 | Sanctions | need a trigger (coup, democratic crackdown, threat to the sender, serious conflict history); larger sender, distrust, allies already sanctioning (coalitions); deterred by trade at stake | 20 directed/yr (assumption, GSDB inaccessible) | ≈ 18/yr imposed, 16 lifted |
 | UN sanctions | country-level status; lifted collectively, faster after democratisation | — | — |
-| Join a treaty | multilateral treaties only; trust in members, protection against the main threat, proximity; members must trust the applicant | 1.8/yr (ATOP 2001-18) | ≈ 0.4/yr |
+| Join a treaty | open to the applicant by the treaty's own rules (NATO: European states; ECOWAS, African Union and EU pacts: members of that organisation), no foreign army on its soil; trust in members, protection against the main threat, proximity; no member may distrust it (unanimity) | 4% a year per country that may join (NATO 2000-18: 10 of 19; African Union pact 2005-18: 21 of 55) | ≈ 0.5/yr |
 | Leave a treaty | only members that distrust their partners; protection keeps them | 1.8/yr | ≈ 0 |
 | New bilateral pact | trust, shared threat, proximity | 0.39/yr | ≈ 0.1/yr |
 

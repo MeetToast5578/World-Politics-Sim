@@ -2,6 +2,7 @@
 // in the event, so the news can never claim something the simulation did not produce.
 import type { SimEvent } from './state';
 import { partyName } from './systems/parties';
+import { treatyName } from './systems/diplomacy';
 
 export interface Story { headline: string; why: string }
 
@@ -21,7 +22,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
   const c = e.c >= 0 ? name(e.c) : 'World', o = e.o !== undefined && e.o >= 0 ? name(e.o) : '', x = e.x ?? {};
   const s = (headline: string, why = ''): Story => ({ headline, why });
   const grp = (g: number | undefined) => (g !== undefined && g >= 0 && ctx.group ? ctx.group(g) : null);
-  const rebels = grp(x.group);
+  const rebels = grp(x.group), treaty = treatyName(x.treaty), pact = treaty && (treaty === 'NATO' ? treaty : `the ${treaty}`);
   switch (e.k) {
     case 'oil_shock':
       return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (2023 = 100). Exporters gain, importers pay more.`);
@@ -81,9 +82,9 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'sanctions_lifted':
       return s(`${c} lifts sanctions on ${o}`);
     case 'alliance_joined':
-      return s(`${c} joins an alliance with ${o} and others`, `The alliance now has ${e.v} members${x.threatFrom >= 0 ? `; ${c} feels threatened by ${name(x.threatFrom)}` : ''}.`);
+      return s(`${c} joins ${pact ?? `an alliance with ${o} and others`}`, `The alliance now has ${e.v} members${x.threatFrom >= 0 ? `; ${c} feels threatened by ${name(x.threatFrom)}` : ''}.`);
     case 'alliance_left':
-      return s(`${c} leaves its alliance with ${o || 'its partners'}`, `Relations with the other members had soured.`);
+      return s(`${c} leaves ${pact ?? `its alliance with ${o || 'its partners'}`}`, `Relations with the other members had soured.`);
     case 'alliance_formed':
       return s(`${c} and ${o} sign a defence pact`, `Both feel threatened and trust each other.`);
     case 'civil_war_started':

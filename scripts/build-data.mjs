@@ -91,7 +91,12 @@ const SANCTIONS = {
 const ALLIANCE_UPDATES = [
   { year: 2020, treaty: 'NATO', add: 'MKD', note: 'North Macedonia joined NATO, 27 March 2020' },
   { year: 2020, treaty: 'EU mutual defence (TEU 42.7)', remove: 'GBR', note: 'United Kingdom left the EU, 31 January 2020' },
+  { year: 2022, treaty: 'ATOP4778', add: 'GUY', note: 'Guyana joined the Regional Security System, September 2022' },
   { year: 2023, treaty: 'NATO', add: 'FIN', note: 'Finland joined NATO, 4 April 2023' },
+  { year: 2021, treaty: { id: 'FRAGRC2021', label: 'France–Greece defence agreement', since: 2021, members: ['FRA', 'GRC'] }, note: 'France and Greece signed a mutual assistance clause, 28 September 2021' },
+  { year: 2023, treaty: { id: 'AES2023', label: 'Alliance of Sahel States', since: 2023, members: ['BFA', 'MLI', 'NER'] }, note: 'Liptako-Gourma Charter (mutual defence), 16 September 2023' },
+  // not a treaty: US law since 1979 (22 USC 3301) treats force against Taiwan as "of grave concern" and arms it; no duty to fight
+  { year: 1979, treaty: { id: 'TRA1979', label: 'US security commitment to Taiwan (Taiwan Relations Act)', since: 1979, members: ['TWN', 'USA'], pledged: ['USA'] }, note: 'Taiwan Relations Act, 1979' },
 ];
 
 // Religion categories of the World Religion Project, in model order: [WRP pct column, label, family].
@@ -240,7 +245,7 @@ async function cowCrosswalk(countries) {
 async function alliances(countries) {
   const zip = path.join(CACHE, 'atop5_1_csv.zip');
   if (!fs.existsSync(zip)) {
-    const r = await fetch('https://www.atopdata.org/uploads/6/9/1/3/69134503/atop_5.1__.csv_.zip', { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(120000) });
+    const r = await fetch('https://www.atopdata.org/uploads/6/9/1/3/69134503/atop_5.1__.csv_.zip', { signal: AbortSignal.timeout(120000) });
     if (!r.ok) throw new Error(`ATOP download ${r.status}`);
     fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
   }
@@ -248,16 +253,19 @@ async function alliances(countries) {
   const parse = (txt) => { const [h, ...rows] = txt.trim().split(/\r?\n/); const k = h.split(','); return rows.map((l) => Object.fromEntries(l.split(',').map((v, i) => [k[i], v]))); };
   const cw = await cowCrosswalk(countries);
   const Y = Math.min(REF_YEAR, 2018), yr = (x) => +x || 0;
-  const mem = parse(read('atop5_1m.csv')).filter((r) => r.defense === '1');
+  const all = parse(read('atop5_1m.csv')), mem = all.filter((r) => r.defense === '1');
   const founded = {};
   for (const r of mem) founded[r.atopid] = Math.min(founded[r.atopid] ?? 9999, yr(r.yrent));
   const activeAt = (r, y) => yr(r.yrent) <= y && (yr(r.yrexit) === 0 || yr(r.yrexit) > y);
+  // every active member of a treaty in which someone promises defence: one-sided guarantees (USA to Japan) count too
+  const inForce = new Set(mem.filter((r) => activeAt(r, Y)).map((r) => r.atopid));
   const treaties = {};
-  for (const r of mem) {
-    if (!activeAt(r, Y)) continue;
+  for (const r of all) {
+    if (!inForce.has(r.atopid) || !activeAt(r, Y)) continue;
     const id = cw.num(r.member);
     if (!id) continue;
-    (treaties[r.atopid] ??= { id: `ATOP${r.atopid}`, since: founded[r.atopid], members: new Set() }).members.add(id);
+    const t = (treaties[r.atopid] ??= { id: `ATOP${r.atopid}`, since: founded[r.atopid], members: new Set(), pledged: new Set() });
+    t.members.add(id); if (r.defense === '1') t.pledged.add(id);
   }
   // name treaties only where membership identifies them unambiguously
   for (const t of Object.values(treaties)) {
@@ -268,10 +276,12 @@ async function alliances(countries) {
   const notes = [];
   for (const u of ALLIANCE_UPDATES) {
     if (u.year > REF_YEAR) continue;
-    const t = Object.values(treaties).find((x) => x.label === u.treaty);
-    if (!t) throw new Error('alliance update: treaty not found ' + u.treaty);
-    if (u.add) t.members.add(u.add); if (u.remove) t.members.delete(u.remove);
     notes.push(u.note);
+    if (u.treaty.id) { const { members, pledged = members, ...t } = u.treaty; treaties[t.id] = { ...t, members: new Set(members), pledged: new Set(pledged) }; continue; }
+    const t = Object.values(treaties).find((x) => x.label === u.treaty || x.id === u.treaty);
+    if (!t) throw new Error('alliance update: treaty not found ' + u.treaty);
+    if (u.add) { t.members.add(u.add); t.pledged.add(u.add); }
+    if (u.remove) { t.members.delete(u.remove); t.pledged.delete(u.remove); }
   }
   // base rates over the 18 years up to Y: accessions to existing treaties, exits, new treaties
   let acc = 0, exits = 0, fresh = new Set();
@@ -280,7 +290,9 @@ async function alliances(countries) {
     if (e >= Y - 17 && e <= Y) { if (e > founded[r.atopid]) acc++; else fresh.add(r.atopid); }
     if (x >= Y - 17 && x <= Y) exits++;
   }
-  const list = Object.values(treaties).filter((t) => t.members.size >= 2).map((t) => ({ ...t, members: [...t.members].sort() }));
+  // pledged: who promises to defend the others, kept only where not every member does
+  const list = Object.values(treaties).filter((t) => t.members.size >= 2).map(({ pledged, ...t }) =>
+    ({ ...t, members: [...t.members].sort(), ...(pledged.size < t.members.size && { pledged: [...pledged].sort() }) }));
   return {
     treaties: list, notes, atopYear: Y,
     rates: { window: `${Y - 17}-${Y}`, accessionsPerYear: +(acc / 18).toFixed(3), exitsPerYear: +(exits / 18).toFixed(3), newTreatiesPerYear: +(fresh.size / 18).toFixed(3) },
@@ -1211,4 +1223,13 @@ async function main() {
   for (const [k, v] of Object.entries(coverage)) console.log(k.padEnd(20), JSON.stringify(v));
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+/** Refresh only the treaties of an existing baseline (npm run data -- [--year Y] --alliances): needs ATOP and COW alone. */
+async function refreshAlliances() {
+  const f = path.join(OUT, OUT_NAME), b = JSON.parse(fs.readFileSync(f, 'utf8')), al = await alliances(b.countries);
+  Object.assign(b.meta.diplomacy, { treaties: al.treaties, atopYear: al.atopYear, allianceUpdates: al.notes });
+  b.meta.baseRates.alliances = al.rates;
+  fs.writeFileSync(f, JSON.stringify(b));
+  console.log(OUT_NAME, al.treaties.length, 'treaties;', JSON.stringify(al.rates), al.notes.join('; '));
+}
+
+(process.argv.includes('--alliances') ? refreshAlliances() : main()).catch((e) => { console.error(e); process.exit(1); });

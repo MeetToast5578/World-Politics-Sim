@@ -96,6 +96,8 @@ Columns: observed from the primary source / Natural Earth fallback / imputed / m
   (Sudan 2023, Syria returns, Armenia 2023).
 * Income curves and their drift: see DESIGN.md §3.1. Drift uses a second cross-section ten years before the
   reference year (fetched with the same indicators), so the 2000 baseline only uses data up to 2000.
+* `npm run data -- --year Y --alliances` refreshes only the defence treaties of an existing baseline (ATOP and COW codes alone), for
+  when another source is unreachable.
 * `npm run data -- --year 2000` builds `baseline-2000.json` with the same pipeline (window 1992–2000; growth
   volatility 1980–1999). Fiscal and governance coverage is thinner for 2000 (see its `meta.coverage`).
 

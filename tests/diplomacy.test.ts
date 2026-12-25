@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Simulation } from '../src/engine/sim';
-import { applyTradeEffects, pairOf } from '../src/engine/systems/diplomacy';
+import { applyTradeEffects, mayJoin, pairOf } from '../src/engine/systems/diplomacy';
 import { b, years } from './helpers';
 
 describe('diplomacy', () => {
@@ -16,6 +16,11 @@ describe('diplomacy', () => {
     expect(nato.members).toContain(id('FIN'));
     expect(nato.members).not.toContain(id('SWE')); // joined March 2024, after the baseline
   });
+  it('one-sided defence promises are kept: the USA defends Japan, Japan does not promise to defend the USA', () => {
+    const pact = (a: string, c: string) => sim.st.treaties.find((t) => t.members.length === 2 && t.members.includes(id(a)) && t.members.includes(id(c)));
+    for (const x of ['JPN', 'TUR', 'PAK', 'TWN']) expect(pact('USA', x)?.pledged).toEqual([id('USA')]);
+    expect(pact('USA', 'KOR')?.pledged).toBeUndefined();
+  });
   it('sanctions reduce bilateral trade; lifting them restores it', () => {
     const s2 = new Simulation(b, { seed: 2 });
     const q = pairOf(s2.pairs, s2.st.n, id('USA'), id('CUB'));
@@ -28,7 +33,17 @@ describe('diplomacy', () => {
   });
   it('relations and treaties stay valid over 100 years', () => {
     const s3 = new Simulation(b, { seed: 8 });
-    years(s3, 100);
+    // every accession must respect the treaty's own rules, and an EU treaty never has a member outside the EU
+    let seen = 0;
+    for (let y = 0; y < 100; y++) {
+      years(s3, 1);
+      for (const e of s3.st.events.slice(seen)) if (e.k === 'alliance_joined') {
+        const t = s3.st.treaties.find((t) => t.members.includes(e.c) && t.members.length >= 3 && mayJoin(s3.st, s3.baseline, e.c, t));
+        expect(t, `${s3.st.ids[e.c]} may not join`).toBeDefined();
+      }
+      seen = s3.st.events.length;
+    }
+    expect(s3.st.events.some((e) => e.k === 'alliance_joined')).toBe(true);
     for (const k of ['trust', 'grievance', 'sancIJ', 'sancJI'] as const) for (const v of s3.st.pair[k]) expect(Number.isFinite(v)).toBe(true);
     for (const v of s3.st.pair.trust) { expect(v).toBeGreaterThanOrEqual(-1); expect(v).toBeLessThanOrEqual(1); }
     for (const t of s3.st.treaties) { expect(t.members.length).toBeGreaterThanOrEqual(2); expect(new Set(t.members).size).toBe(t.members.length); }

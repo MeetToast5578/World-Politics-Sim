@@ -20,7 +20,7 @@ import type { Baseline } from '../types';
 import type { Params } from '../params';
 import { Rng } from '../rng';
 import type { WorldState, War, SimEvent } from '../state';
-import { cohortIndex, AGES, totalPop } from '../state';
+import { cohortIndex, AGES, totalPop, defenders } from '../state';
 import { parseDate } from '../calendar';
 import { aggregate, gdpPppPc } from './demography';
 import { youthShare } from './politics';
@@ -110,11 +110,11 @@ function ethnicZ(st: WorldState, k: Params['conflict']['civil'], c: number): num
   return k.powerless * e.powerless + k.discriminated * e.discriminated + k.downgraded * e.downgraded;
 }
 
-/** Nuclear umbrella: own arsenal (1) or a defence treaty with a nuclear state (0.5). */
+/** Nuclear umbrella: own arsenal (1) or a nuclear state's promise of defence (0.5). */
 function umbrella(st: WorldState, net: ConflictNet): Float64Array {
   const u = new Float64Array(st.n);
   for (let c = 0; c < st.n; c++) if (net.nuclear[c]) u[c] = 1;
-  for (const t of st.treaties) if (t.members.some((m) => net.nuclear[m])) for (const m of t.members) u[m] = Math.max(u[m], 0.5);
+  for (const t of st.treaties) if (defenders(t).some((m) => net.nuclear[m])) for (const m of t.members) u[m] = Math.max(u[m], 0.5);
   return u;
 }
 
@@ -518,12 +518,12 @@ export function conflictYearly(st: WorldState, p: Params, rng: Rng, net: Conflic
     const w: War = { id: st.g.warSeq++, kind: 'interstate', a: [att], b: [def], loc: def, start: st.day, goal: net.contig[att * n + def] ? 'territory' : 'government',
       name: null, sev, lvl: 0, score: 0, occ: 0, held: [], deaths: 0, rate: Math.exp(sev), peak: Math.exp(sev) };
     emit(st, { k: 'war_started', c: att, o: def, v: Math.exp(sev), x: { trust: st.pair.trust[q], grievance: st.pair.grievance[q], hazard: P.interstate.max * logistic(z) } });
-    // allies honour defence treaties with a probability rising in trust; members of a treaty with both sides stay out
+    // allies who promised it honour defence treaties with a probability rising in trust; members of a treaty with both sides stay out
     const sub = new Rng(uSub);
     for (const [side, enemy, pJoin] of [[w.b, att, P.allies.join], [w.a, def, P.allies.attackerJoin]] as const) {
       const lead = side[0], cand = new Set<number>();
       const bilateral = new Set<number>();
-      for (const t of st.treaties) if (t.members.includes(lead) && !t.members.includes(enemy)) for (const m of t.members) { cand.add(m); if (t.members.length === 2) bilateral.add(m); }
+      for (const t of st.treaties) if (t.members.includes(lead) && !t.members.includes(enemy)) for (const m of defenders(t)) { cand.add(m); if (t.members.length === 2) bilateral.add(m); }
       for (const m of [...cand].sort((x, y) => x - y)) {
         const um = sub.next();
         if (m === att || m === def || w.a.includes(m) || w.b.includes(m) || fighting[m]) continue;

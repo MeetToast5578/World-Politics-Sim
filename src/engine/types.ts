@@ -72,7 +72,7 @@ export interface Baseline {
       window: string; regimeChangePerCountryYear: number; democracyBoundaryPerCountryYear: number; indexRuleCrossingsPerCountryYear: number; demoAbsChangeMedian: number; demoAbsChangeP90: number };
     religions: { label: string; family: string }[];
     diplomacy: {
-      treaties: { id: string; label?: string | null; since: number; members: string[] }[];
+      treaties: { id: string; label?: string | null; since: number; members: string[]; /** who promises to defend the others; absent: every member */ pledged?: string[] }[];
       atopYear: number; allianceUpdates: string[]; sanctionsAsOf: number;
       /** sender 'UN' = UN Security Council regime (a country-level status in the model) */
       sanctions: { sender: string; target: string; intensity: number; since: number; programme: string }[];
