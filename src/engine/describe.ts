@@ -2,6 +2,7 @@
 // in the event, so the news can never claim something the simulation did not produce.
 import type { SimEvent } from './state';
 import { partyName } from './systems/parties';
+import { treatyName } from './systems/diplomacy';
 
 export interface Story { headline: string; why: string }
 
@@ -13,7 +14,7 @@ const years = (y: number) => (y < 1 ? `${Math.max(1, Math.round(y * 12))} month$
 const relation = (t: number) => (t < -0.5 ? 'deep distrust' : t < 0 ? 'mutual distrust' : t < 0.4 ? 'lukewarm relations' : 'good relations');
 
 /** Names the news needs besides countries: organisations, and the real ruling party of a country (start data). */
-export interface NewsContext { org?: (o: number) => string; party?: (c: number) => string | null | undefined; group?: (g: number) => string; leader?: (c: number) => string | null | undefined }
+export interface NewsContext { org?: (o: number) => string; party?: (c: number) => string | null | undefined; group?: (g: number) => string; leader?: (c: number) => string | null | undefined; dispute?: (a: number, b: number) => string | undefined }
 
 export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: NewsContext = {}): Story {
   const org = ctx.org ?? (() => 'an international organisation');
@@ -21,7 +22,7 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
   const c = e.c >= 0 ? name(e.c) : 'World', o = e.o !== undefined && e.o >= 0 ? name(e.o) : '', x = e.x ?? {};
   const s = (headline: string, why = ''): Story => ({ headline, why });
   const grp = (g: number | undefined) => (g !== undefined && g >= 0 && ctx.group ? ctx.group(g) : null);
-  const rebels = grp(x.group);
+  const rebels = grp(x.group), treaty = treatyName(x.treaty), pact = treaty && (treaty === 'NATO' ? treaty : `the ${treaty}`);
   switch (e.k) {
     case 'oil_shock':
       return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (2023 = 100). Exporters gain, importers pay more.`);
@@ -72,7 +73,10 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'elections_restored':
       return s(`${c}'s rulers bring back elections`);
     case 'diplomatic_crisis':
-      return s(`Crisis between ${c} and ${o}`, `The two have ${relation(x.trust)}${x.grievance > 0.5 ? ' and a history of conflict' : ''}.`);
+      return s(`Crisis between ${c} and ${o}${x.over >= 0 ? ` over ${name(x.over)}` : ''}`, x.over >= 0 ? `One is in conflict with ${name(x.over)}, the other stands behind it.`
+        : x.claim > 0 ? `They have never settled ${ctx.dispute?.(e.c, e.o!) ?? 'who owns land one took from the other'}.` : `The two have ${relation(x.trust)}${x.grievance > 0.5 ? ' and a history of conflict' : ''}.`);
+    case 'dispute_settled':
+      return s(`${c} and ${o} settle their dispute`, `They agreed on ${ctx.dispute?.(e.c, e.o!) ?? 'the land one took from the other'}.`);
     case 'sanctions_imposed':
       return s(`${c} imposes ${e.v! >= 1 ? 'broad economic' : 'targeted'} sanctions on ${o}`,
         [x.coupMemory > 0.3 ? `After a coup in ${o}.` : '', x.allies > 0 ? `${pct(x.allies)} of ${c}'s allies already sanction ${o}.` : '', x.tradeDep > 0.005 ? `Trade worth ${pct(x.tradeDep, 1)} of ${c}'s GDP is at stake.` : ''].filter(Boolean).join(' '));
@@ -81,9 +85,9 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'sanctions_lifted':
       return s(`${c} lifts sanctions on ${o}`);
     case 'alliance_joined':
-      return s(`${c} joins an alliance with ${o} and others`, `The alliance now has ${e.v} members${x.threatFrom >= 0 ? `; ${c} feels threatened by ${name(x.threatFrom)}` : ''}.`);
+      return s(`${c} joins ${pact ?? `an alliance with ${o} and others`}`, `The alliance now has ${e.v} members${x.threatFrom >= 0 ? `; ${c} feels threatened by ${name(x.threatFrom)}` : ''}.`);
     case 'alliance_left':
-      return s(`${c} leaves its alliance with ${o || 'its partners'}`, `Relations with the other members had soured.`);
+      return s(`${c} leaves ${pact ?? `its alliance with ${o || 'its partners'}`}`, `Relations with the other members had soured.`);
     case 'alliance_formed':
       return s(`${c} and ${o} sign a defence pact`, `Both feel threatened and trust each other.`);
     case 'civil_war_started':
@@ -153,7 +157,7 @@ export const IMPORTANCE: Record<string, number> = {
   oil_shock: 3, war_started: 3, war_joined: 3, war_won: 3, ceasefire: 3, territory_annexed: 3, regime_imposed: 3, nuclear_strike: 3,
   rebels_won: 3, civil_war_escalated: 3, independence: 3,
   banking_crisis: 2, banking_crisis_over: 1, leader_died: 2, leader_retired: 1, leader_handover: 1, group_included: 2, group_excluded: 2, org_joined: 2, org_left: 2, org_suspended: 2, org_readmitted: 1, coup: 3, revolution: 3, regime_overthrown: 3, sovereign_default: 3, alliance_joined: 3, alliance_left: 3, alliance_formed: 3,
-  gdp_rank_up: 2, democratization: 2, autocratization: 2, government_collapse: 2, election_lost: 2, diplomatic_crisis: 2, sanctions_imposed: 2, un_sanctions_lifted: 2,
+  gdp_rank_up: 2, democratization: 2, autocratization: 2, government_collapse: 2, election_lost: 2, diplomatic_crisis: 2, dispute_settled: 2, sanctions_imposed: 2, un_sanctions_lifted: 2,
   civil_war_started: 2, civil_war_won: 2, autonomy_won: 2, peace_deal: 2, conflict_faded: 1,
   pop_peak: 2, inflation_high: 2, recession_start: 2, protests: 2, coup_failed: 2, elections_restored: 2,
   election_won: 1, recession_end: 1, debt_above: 1, pop_above: 1, pop_below: 1, sanctions_lifted: 1, inflation_tamed: 1,

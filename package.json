@@ -18,7 +18,8 @@
     "un": "tsx src/headless/unCompare.ts",
     "leaders": "tsx src/headless/leadersProbe.ts",
     "trade": "tsx src/headless/tradeCheck.ts",
-    "crises": "tsx src/headless/crisesProbe.ts"
+    "crises": "tsx src/headless/crisesProbe.ts",
+    "shocks": "tsx src/headless/shocks.ts"
   },
   "dependencies": {
     "@fontsource/lexend": "^5.2.11",

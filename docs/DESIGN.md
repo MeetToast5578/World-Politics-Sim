@@ -60,7 +60,7 @@ start; the UI marks it "drawn".
 | Economy [implemented] | working-age pop, K, A, institutions (WGI), trade network, oil price, RNG | GDP, K, A, cycle, output gap, unemployment, inflation | quarterly (+ yearly structure) |
 | World commodity market [implemented, minimal] | RNG | oil price | quarterly |
 | Trade network [implemented] | baseline geography and GDP | partner sets and fit factors (derived cache) | built once |
-| Public finance [implemented, inside economy] | GDP, debt, revenue, spending shares | debt, primary spending, default events | quarterly |
+| Public finance [implemented, inside economy] | GDP, debt, taxes, civil and military spending | debt, civil spending, demand and growth effects, default events | quarterly |
 | Military capacity [implemented, minimal] | GDP, military spending share | military capital | quarterly |
 | Chronicle [implemented] | everything | events, milestone memo | quarterly + yearly |
 | Domestic politics [design] | economy, demography, institutions, events | government, policy levers, legitimacy, unrest | weekly / event-driven |
@@ -164,14 +164,21 @@ K'  = K + (s·Y − δK)·Δt                               δ = 0.05, K₀ = 3�
 s   = s_struct + 1.0·gap                              s_struct relaxes yearly to the investment income curve
 ln A' = ln A + [g_F + λ·θ·max(0, ω(ln A_F − ln A) + (1−ω)(ln Ā_imports − ln A))]·Δt
         g_F = 1%, λ = 2%, θ = logistic(1.5·WGI effectiveness), ω = 0.5, Ā_imports = import-weighted partner TFP
-u_c' = ρ u_c + σ_c(√w ε_world + √(1−w) ε_c)            domestic cycle; ρ = 0.8, w = 0.25, σ_c from growth volatility
-gap  = u_c + 0.7·Σ_j (X_cj / Y_c) u_j + 0.5·oilExp_c·ln(P_oil)     one round of transmission, cannot explode
-ln P_oil' = 0.95 ln P_oil + 0.10 ε                     oilExp = hydrocarbon rents − 0.06 × energy-import share
+u_c' = ρ u_c + σ_c(√w ε_world + √(1−w) ε_c)            domestic cycle; ρ = 0.8, w = 0.25, σ_c = growth volatility
+        that foreign demand, oil, crises and politics do not already explain
+D_j  = ln A_j + gap_j − expected_j                      expected grows as usual and follows a jump over 5 years
+gap  = u_c + 1.5·Σ_j (X_cj / Y_c) D_j / (1 + X_c / Y_c) + 0.5·oilExp_c·ln(P_oil)     last quarter's D: round by round
+ln P_oil' = AR(1) with ρ = 0.95 and s.d. 0.10, + 2·(world D)    oilExp = hydrocarbon rents − 0.06 × energy-import share
+g_A  += 0.1·(foreign-demand part of the gap)               part of lost export markets is never made up
 unemployment u = clamp(u* − 0.4·100·gap, 0.5, 60)      Okun
 π_q  = π_e + 0.25·100·gap + 0.06·400·Δln P_oil          Phillips curve + energy pass-through (annual %)
 π_e' = π_e + Δt[θ(3 − π_e) + (1−θ)(π_q − π_e)]           credibility θ anchors expectations to a 3% target
-Debt' = Debt·e^(−(π_q − π_e)Δt/100) + [(G_prim − T) + r·Debt]·Δt      surprise inflation erodes real debt
-r = 1.5% + 3%·max(0, d − max(0.6, d_ref)),  pb = pb₀ + 0.04(d − d_ref),  default if r·Debt/T > 0.30
+Debt' = Debt·e^(−(π_q − π_e)Δt/100) + [(G_civil + G_military − T) + r·Debt]·Δt      surprise inflation erodes real debt
+r = 1.5% + 3%·max(0, d − max(0.6, d_ref)),  default if r·Debt/T > 0.30
+G_civil → T − G_military − pb over 3 years,  pb = pb₀ + 0.04(d − d_ref) − ½·(war spending above peacetime)
+gap  += m·Δ(G_civil + G_military) − 0.25·ΔT             Δ = share of GDP above what the country is used to (2-year memory);
+        m = effectiveness × (1 − imports/GDP); × 0.6-1.6 from boom to slump
+g_A  += 0.057·(G_civil − G_civil,₀) − 0.057·(T − T₀)       lasting effects on growth
 yearly: agriculture / industry shares relax to income curves; trade openness recomputed
 ```
 
@@ -189,8 +196,15 @@ A is calibrated so baseline Y equals WDI GDP; A_F is the highest A among countri
 parameter, with its source or the word "assumption", is in `src/engine/params.ts`.
 
 **Limitations:** one good; no exchange rates (PPP ratio frozen) or monetary policy rates; resource rents are a fixed
-share of GDP (no reserves or depletion); frontier growth is exogenous; fiscal reaction and default thresholds stand
-in for decisions that Phase 3 politics will make.
+share of GDP (no reserves or depletion); frontier growth is exogenous.
+
+**The levers.** `rev0` (the tax take the government aims for), `milex0` (the peacetime army budget) and `pb0` (the balance
+it aims for) are what a government decides; civil spending follows, because every dollar has to come from somewhere.
+Measured with the same seeds and one decision changed (medians of 7 worlds): taxes +10 points of GDP in the USA cut
+output 3% in the first quarter and debt by 30 points of GDP in five years, and are then spent; an army three times as
+large costs the USA 19 points of extra debt and 5 points of civil spending after five years and 4% of output after ten.
+Each size and its source is in `params.fiscal`. Not yet split into health, schools and roads, and lower civil spending
+does not yet shorten lives or schooling directly.
 
 ### 3.3 Religion [implemented, Phase 3]
 
@@ -290,7 +304,11 @@ trust      → tanh(0.9 − 0.35·|UN-voting gap| − 0.5·|democracy gap| + 0.5
                   + 0.8·[same defence treaty] + 0.4·(religious similarity − ½) − 0.5·grievance − 0.6·sanctions)
              relaxes over ~5 years; initial trust is the same formula at baseline
 grievance  initial: conflict history (COW MIDs to 2014, UCDP interstate conflicts 2015-2023), each dispute-year
-           weighted by hostility and decayed with a 15-year memory; adds from crises and sanctions; decays
+           weighted by hostility and decayed with a 15-year memory; adds from crises and sanctions; decays, but never
+           below 1.5 × claim
+claim      weight of a dispute no settlement has ended, from a list of the 64 open ones (1 a claim to the whole country,
+           0.5 contested, 0.25 dormant); annexed land and breakaway states add new ones (0.5); settled with yearly
+           probability 0.02 · (1 + trust) · (1 − claim), so a claim to a whole country never ends in a compromise
 threat     i's view of j = proximity × j's share of their combined military capital × (1 − trust)/2
 UN voting  position moves with democratic change (cross-sectional slope 2.05, R² 0.50)
 trade      bilateral flows × (1 − 0.6·sanction intensity) × e^(0.3·Δtrust)   ("friend-shoring")
@@ -301,12 +319,29 @@ country panel shows the decomposition of every relationship's trust (the "why di
 
 | Decision | Drivers | Base rate | Simulated (2024-46) |
 |---|---|---|---|
-| Diplomatic crisis | proximity, threat, grievance, distrust, unrest | ≈ 4/yr (ICB order of magnitude) | ≈ 2.9/yr |
+| Diplomatic crisis | neighbours, or a great power with a quarrel or a promise to defend; open dispute, distrust, unrest, no democracy; the protector is drawn into 27% (see below) | 3.75/yr (ICB 14, 1990-2021) | ≈ 3.6/yr |
 | Sanctions | need a trigger (coup, democratic crackdown, threat to the sender, serious conflict history); larger sender, distrust, allies already sanctioning (coalitions); deterred by trade at stake | 20 directed/yr (assumption, GSDB inaccessible) | ≈ 18/yr imposed, 16 lifted |
 | UN sanctions | country-level status; lifted collectively, faster after democratisation | — | — |
-| Join a treaty | multilateral treaties only; trust in members, protection against the main threat, proximity; members must trust the applicant | 1.8/yr (ATOP 2001-18) | ≈ 0.4/yr |
+| Join a treaty | open to the applicant by the treaty's own rules (NATO: European states; ECOWAS, African Union and EU pacts: members of that organisation), no foreign army on its soil; trust in members, protection against the main threat, proximity; no member may distrust it (unanimity) | 4% a year per country that may join (NATO 2000-18: 10 of 19; African Union pact 2005-18: 21 of 55) | ≈ 0.5/yr |
 | Leave a treaty | only members that distrust their partners; protection keeps them | 1.8/yr | ≈ 0 |
 | New bilateral pact | trust, shared threat, proximity | 0.39/yr | ≈ 0.1/yr |
+
+**Great-power crises.** Distance alone used to rule out any crisis between the USA, China and Taiwan. Now a great power
+(12 largest militaries) can clash anywhere it has a quarrel, has promised to defend a country the other side has a dispute
+with (USA-China over Taiwan), or arms a country the other side is fighting (USA-Russia over Ukraine). The weights are a
+Poisson fit of the 128 crises that the 2000 and 2010 starts see up to 2021 (79 + 49, years overlap). Fitted on 2001-10
+alone, the 40 pairs called riskiest have 65% of the crises of 2011-21; with the drivers used before, 35%. Crises per year in 18 worlds × 30
+years, against ICB 1990-2021:
+
+| Pair | Model | ICB | Pair | Model | ICB |
+|---|---|---|---|---|---|
+| China-Taiwan | 0.05 | 0.09 | N. Korea-S. Korea | 0.19 | 0.28 |
+| USA-China | 0.05 | 0.03 | USA-N. Korea | 0.15 | 0.19 |
+| USA-Russia | 0.02 | 0.13 | India-Pakistan | 0.11 | 0.28 |
+| USA-Iran | 0.02 | 0.13 | Iran-Israel | 0.08 | 0.13 |
+
+The total fits, but it is spread over too many pairs: the worst real rivals still clash about half as often as they should, and
+USA-Russia and USA-Iran far less. The dispute list was written with hindsight, so its weight in the fit is probably somewhat too high.
 
 **Findings and limits.** The 2001-2018 alliance base rates include post-Cold-War enlargement waves and post-Soviet
 realignments. Today's data offer few candidates that meet the conditions, so the calibrated hazards cannot reach those
@@ -358,13 +393,14 @@ onset      civil, per country-year (Fearon & Laitin 2003; Hegre & Sambanis 2006)
              p = 0.5 · logistic(c + 0.4 ln(pop/10M) − 0.9 ln(GDP pc PPP/5000) + 0.6 [electoral autocracy]
                  − 1.0 [liberal democracy] + 3 (unrest − 0.3) + 0.8 polarisation + 4 (youth share − 0.3)
                  + 1.5 conflict memory + 0.5 [a neighbour at war])
-           interstate, per pair-year on the diplomatic pair list (Bremer 1992; Russett & Oneal 2001), only land
-           neighbours, or pairs with one of the 15 largest militaries and a quarrel (grievance > 0.3), only countries
-           not already in an interstate war:
-             p = 0.08 · logistic(c + 2 [contiguous] + 1.2 grievance − 2 trust − 1.5 [both democracies]
-                 + 0.8 parity − 1.2 [allies] − 2.5 nuclear umbrella + 1 max unrest)
+           interstate, per pair-year on the diplomatic pair list, only pairs with a quarrel (grievance > 0.3) that are
+           land neighbours or include one of the 15 largest militaries, only countries not already in an interstate war:
+             p = 0.08 · logistic(c + 3 [contiguous] + 1.3 ln(1 + grievance) − 0.35 trust − 2.6 min democracy
+                 − 1.2 [allies] − 2.5 nuclear umbrella + 2.3 max unrest)
+           weights from a Poisson fit of the 65 deadly clashes of 2001-2014 (COW MID 4.03); parity had no effect and was
+           dropped; allies and nuclear weapons are assumptions (Bremer 1992; Russett & Oneal 2001).
            c is solved at t0 so the expected world rate equals UCDP's 1990-2023 rate (civil 4.8 country onsets a year,
-           interstate 0.5). The attacker is the side with more usable force, discounted by democracy. Conflict memory
+           interstate 0.5 × 1.5, because the start is tenser than the 30 years after it). The attacker is the side with more usable force, discounted by democracy. Conflict memory
            starts from the last year of internal conflict (UCDP) and decays over 10 years.
 allies     defence-treaty partners of the defender join with probability 0.2 · (1 + trust)/2 · reach (× 0.3 for
            multilateral treaties); of the attacker 0.05 ·…; members of a treaty with both sides stay out
@@ -401,7 +437,7 @@ rebels     in conflicts that have reached civil-war scale (1,000 battle deaths a
 nuclear    a nuclear-armed state (SIPRI 2023 list) whose own territory is > 25% occupied, or whose government a
            foreign army is about to overthrow, uses nuclear weapons with probability 0.5% a month: 2% of the
            target's population killed, a quarter of its capital destroyed, a world oil shock and recession; the
-           target retaliates if it can (80%). Never triggered in the calibration runs below.
+           target retaliates if it can (80%). Once in 600 simulated years (Israel, a quarter occupied by Iran).
 ```
 
 **Calibration** (10 worlds × the first 20 years, `npm run conflicts -- 10 20`; targets from the
@@ -409,15 +445,15 @@ data build, UCDP 1990-2023):
 
 | Measure | Model | UCDP |
 |---|---|---|
-| civil conflict onsets per year (country level) | 4.95 | 4.8 |
-| countries with a civil conflict (average) | 34.7 | 30.2 |
+| civil conflict onsets per year (country level) | 5.27 | 4.8 |
+| countries with a civil conflict (average) | 36.0 | 30.2 |
 | civil spell length in calendar years, q25/q50/q75/q90 (wars started in the simulation) | 1/2/4/7 | 1/2/4/7 |
-| interstate onsets per year | 0.53 | 0.50 |
-| interstate duration in years, q25/q50/q75/q90 | 0.25/0.50/1.00/1.91 | 0/0.42/0.91/2.05 |
-| battle deaths per year (mean) | 64,700 | 64,800 |
-| civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 46 / 26 / 18 / 6% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
+| interstate onsets per year | 0.59 | 0.50 |
+| interstate duration in years, q25/q50/q75/q90 | 0.16/0.41/1.00/1.58 | 0/0.42/0.91/2.05 |
+| battle deaths per year (mean; median 58,600) | 83,200 | 64,800 |
+| civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 49 / 25 / 15 / 7% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
 
-Over 50 years both onset rates fall (≈ 4.4 civil, ≈ 0.35 interstate a year) because incomes rise and old grievances
+Over 50 years both onset rates fall (≈ 4.2 civil, ≈ 0.44 interstate a year) because incomes rise and old grievances
 fade; this is the model's mechanism, not a target. Extrapolated for centuries it ends in a world without armed
 conflict (around 2400 in a typical run), because income strongly lowers the civil-conflict hazard and incomes keep
 growing; whether conflict risk should depend on absolute or relative income is a question for Phase 6 calibration. The test suite checks these rates on 4 worlds × 20 years.
@@ -437,8 +473,8 @@ state output (0.1 × share a year on the cycle) and legitimacy.
 **Limitations.** Province populations are fixed weights from the start (people moved with a province are the
 province's share of the country's population at the time); land contiguity between existing countries is not updated
 after annexations; one civil conflict per country stands for all of UCDP's dyads there; non-state and one-sided
-violence (UCDP's other datasets) are not modelled. Distant wars need a major military and a quarrel; a simulated diplomatic crisis can still create one
-with no historical analogue (about one in 100 interstate wars).
+violence (UCDP's other datasets) are not modelled. Every war needs a quarrel; a simulated diplomatic crisis can still create one
+with no historical analogue.
 
 ### 3.7 Technology, environment, society [design, Phase 5]
 

@@ -22,7 +22,8 @@ runs offline. Raw downloads are cached in `.cache/` (not committed). The baselin
 | ORGS | Membership pages of the EU, African Union, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS and SCO (curated in `scripts/build-data.mjs` with joining and leaving years and suspensions) | international organisations at the reference year | facts cited |
 | WD_PARTY | Wikidata: head of government (P6) / head of state (P35) on 31 December of the reference year, their party (P102) at that date, its political alignment (P1387) | the ruling party at the start (116 countries for 2023) | CC0 |
 | UCDP | UCDP/PRIO Armed Conflict Dataset v26.1 and UCDP Battle-Related Deaths Dataset v26.1 (conflict level) | armed conflicts under way at the reference year (sides, start, goal, battle deaths), onset, duration and battle-death rates 1990-2023, last year of internal conflict per country, interstate conflict history (grievance) | CC BY 4.0 |
-| SIPRI | SIPRI Yearbook 2023, World nuclear forces | list of the nine nuclear-armed states | facts cited |
+| SIPRI | SIPRI Yearbook 2023, World nuclear forces; [Fact Sheet, Trends in World Military Expenditure 2024](https://sipri.org/sites/default/files/2025-04/2504_fs_milex_2024.pdf) | list of the nine nuclear-armed states; Taiwan's military spending (1.9% of GDP in 2015, 2.1% in 2024) | facts cited |
+| WMEAT | US State Department, World Military Expenditures and Arms Transfers 2019, [as reported by The Asia Business Daily](https://cm.asiae.co.kr/en/article/2020011010545240444) | North Korea's military spending: 18% of GDP, the middle of the reported 13.4-23.4% | fact cited |
 | WD_LEADER | Wikidata: head of government (P6) / head of state (P35) on 31 December of the reference year, with start date (P580) and the person's birth date (P569) | the leader at the start (190 entities) | CC0 |
 | ARCHIGOS | Archigos 4.1 (Goemans, Gleditsch & Chiozza 2009), ksgleditsch.com | validation of leader turnover: how leaders left office 1975-2015, tenure, age at entry and exit (`meta.leaders.archigos`) | free for research with citation |
 | IMF_IMTS | IMF International Trade in Goods (IMTS, successor of DOTS), SDMX 2.1 API, indicator `XG_FOB_USD` (exports FOB) by partner, reference year | bilateral trade intensities and partner sets (`meta.tradeFlows`: each country's 40 largest partners, 6,272 pairs for 2023 from 191 reporters) | IMF terms: free reuse with attribution |
@@ -60,7 +61,7 @@ Columns: observed from the primary source / Natural Earth fallback / imputed / m
 | `agriShare` | WDI `NV.AGR.TOTL.ZS` | 189 | 0 | 11 | 0 |
 | `industryShare` | WDI `NV.IND.TOTL.ZS` | 190 | 0 | 10 | 0 |
 | `servicesShare` | WDI `NV.SRV.TOTL.ZS` | 189 | 0 | 11 | 0 |
-| `milexShare` | WDI `MS.MIL.XPND.GD.ZS` | 159 | 0 | 0 | 41 |
+| `milexShare` | WDI `MS.MIL.XPND.GD.ZS`; `ARMIES` in the build script for Taiwan, North Korea and seven countries whose last figure is old (Eritrea's is from 2003) | 166 | 2 | 0 | 32 |
 | `armedForces` | WDI `MS.MIL.TOTL.P1` | 170 | 0 | 0 | 30 |
 | `arableShare` | WDI `AG.LND.ARBL.ZS` | 191 | 0 | 9 | 0 |
 | `energyImportsShare` | WDI `EG.IMP.CONS.ZS` | 141 | 0 | 59 | 0 |
@@ -96,6 +97,8 @@ Columns: observed from the primary source / Natural Earth fallback / imputed / m
   (Sudan 2023, Syria returns, Armenia 2023).
 * Income curves and their drift: see DESIGN.md §3.1. Drift uses a second cross-section ten years before the
   reference year (fetched with the same indicators), so the 2000 baseline only uses data up to 2000.
+* `npm run data -- --year Y --relations` refreshes only the defence treaties, open disputes and missing armies of an existing baseline (ATOP and COW codes alone), for
+  when another source is unreachable.
 * `npm run data -- --year 2000` builds `baseline-2000.json` with the same pipeline (window 1992–2000; growth
   volatility 1980–1999). Fiscal and governance coverage is thinner for 2000 (see its `meta.coverage`).
 
@@ -135,6 +138,7 @@ GDP values from years before 2023 are treated as 2023 USD without deflating — 
 | Alliance base rates | ATOP member file, 18 years up to 2018 | accessions 1.78/yr, exits 1.78/yr, new treaties 0.39/yr (2001-2018) |
 | UN voting position (`unIdeal`) | Bailey, Strezhnev & Voeten ideal points (`IdealpointestimatesFP_2026FP.csv`, Harvard Dataverse, CC0) | latest ≤ reference year; 7 entities imputed (Taiwan, Kosovo, Palestine, …) |
 | Conflict history (`meta.diplomacy.grievances`) | COW Dyadic MIDs 4.03 (to 2014), UCDP/PRIO Armed Conflict Dataset v26.1 (interstate, 2015-reference year, CC BY 4.0) | weights: MID threat 0.05, display 0.1, use of force 0.3, war 1.0; UCDP minor 0.5, war 1.5 per year; decayed with a 15-year memory |
+| Open disputes (`meta.diplomacy.disputes`) | compiled by hand from general knowledge (`DISPUTES` in the build script), not a dataset | 64 open in 2023, 65 in 2010, 69 in 2000; each with a weight, a start year and what it is about; covers 44 of the 66 pairs with a militarised dispute over territory in 1995-2014 (COW MID 4.03), the others were single incidents or are settled |
 | Sanctions in force (`meta.diplomacy.sanctions`) | curated from OFAC programme pages, EU Sanctions Map, UK sanctions list, UN SC committees | major programmes only (Russia, Belarus, Iran, DPRK (UN), Syria, Venezuela, Cuba, Myanmar for 2023; Iraq (UN), Cuba, Iran, Libya, Sudan, DPRK, Myanmar, FR Yugoslavia for 2000); intensity 1 sectoral, 0.4 targeted |
 
 * The Global Sanctions Data Base would provide complete sanction histories but requires registration, so the sanction

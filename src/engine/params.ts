@@ -104,6 +104,13 @@ export const DEFAULT_PARAMS = {
   growthRegime: { sd: 0.01, years: 8 },
   /** Quarterly persistence of the business-cycle component (assumption). */
   cycleRho: 0.8,
+  /** A country's own cycle supplies the part of its observed growth volatility (2000-2019) that nothing else explains:
+   *  other = yearly s.d. of growth from foreign demand, oil, banking crises, growth regimes and politics together;
+   *  amplify = s.d. of growth per unit of own-cycle s.d. (employment and investment follow the cycle). Both measured in
+   *  the model: simulated volatility is about 0.9 times the observed one. shortcut: own cycles are bell-shaped where
+   *  real ones have rare deep falls, so matching volatility fully would bring back too many recession years (now 20%
+   *  of country-years, 25% before, 13% in 2000-2019). */
+  cycleOwn: { other: 0.018, amplify: 1.45, least: 0.3 },
   /** Share of business-cycle innovation variance that is a common world shock. Kose, Otrok & Whiteman (2003) attribute
    *  roughly 10-40% of output-growth variance to a world factor (higher for advanced economies). Assumption: 0.25. */
   globalShockShare: 0.25,
@@ -111,16 +118,25 @@ export const DEFAULT_PARAMS = {
    *  GDP in national accounts; 1.0 gives that order of magnitude with s ≈ 0.25. Assumption. */
   investCyclical: 1.0,
   /** Gravity trade network (systems/trade.ts). Distance elasticity ~0.9-1.0 and contiguity coefficient ~0.5-0.7 are
-   *  the central estimates of Head & Mayer (2014). spillover = domestic value-added share of gross exports (~0.7, OECD
-   *  TiVA) × income elasticity of partner import demand (~1): a partner's 1% domestic downturn lowers the exporter's
-   *  output by 0.7 × (exports to that partner / GDP) percent. frontierWeight: share of the catch-up target given by the
+   *  the central estimates of Head & Mayer (2014). spillover = elasticity of imports to output when it departs from trend (above 1:
+   *  trade swings more than output): a partner 1% below the output expected of it lowers the exporter's output by 1.5 ×
+   *  (home-made exports to it / GDP) percent, and so on round by round. The home-made share of exports is taken as
+   *  1 / (1 + exports/GDP): the more open, the more is re-exported (OECD TiVA: about 0.9 in the USA, 0.4 in Luxembourg);
+   *  it also keeps what a country can lose below its whole output. trendYears: how fast a lasting change becomes the new normal (assumption).
+   *  usualLoss: productivity lost to banking crises in an average year, which partners expect (measured in the model, so
+   *  that demand is neither above nor below normal on average).
+   *  scarring: share of each point-year of output lost to weak foreign demand that is never made up (hysteresis, DeLong
+   *  & Summers 2012: 0 to 0.24). Together they put the effect of a lasting 1% loss in China near 0.23% of world output
+   *  in the short run (Cashin, Mohaddes & Raissi 2017; npm run shocks). frontierWeight: share of the catch-up target given by the
    *  world frontier vs. the TFP of import sources (assumption, to calibrate). */
-  trade: { partners: 20, distElasticity: 1.0, contiguity: 0.6, minDistKm: 150, spillover: 0.7, frontierWeight: 0.5 },
+  trade: { partners: 20, distElasticity: 1.0, contiguity: 0.6, minDistKm: 150, spillover: 1.5, trendYears: 5, usualLoss: 0.002, scarring: 0.1, frontierWeight: 0.5 },
   /** World oil price: log deviation from baseline follows a quarterly AR(1). rho 0.95 ≈ 3.4-year half-life; sd 0.10 per
    *  quarter ≈ 20-30% annual volatility of real oil prices. energyCostShare ≈ energy spending / GDP (assumption),
    *  incomeEffect = share of the terms-of-trade windfall or loss (exposure × log price deviation) that shows up in output,
-   *  cpiWeight ≈ energy weight in consumer price baskets. All assumptions. */
-  oil: { rho: 0.95, sd: 0.1, energyCostShare: 0.06, incomeEffect: 0.5, cpiWeight: 0.06 },
+   *  cpiWeight ≈ energy weight in consumer price baskets. demand: price change per 1% of world output above trend =
+   *  income elasticity of oil use (~0.6) / short-run price elasticities of supply and demand (0.06-0.15 plus 0.12-0.35,
+   *  Baumeister & Hamilton 2019 and later). The rest are assumptions. */
+  oil: { demand: 2, rho: 0.95, sd: 0.1, energyCostShare: 0.06, incomeEffect: 0.5, cpiWeight: 0.06 },
   /** Inflation: target 3%/yr; Phillips slope 0.25 pp per 1% gap (estimates 0.1-0.3); expectations converge to the
    *  target at anchorSpeed × credibility and to realised inflation at adaptSpeed × (1 − credibility), per year;
    *  credibility = absorptive capacity (WGI government effectiveness). Assumptions. */
@@ -140,6 +156,18 @@ export const DEFAULT_PARAMS = {
   defaultHaircut: 0.37,
   /** Immediate output loss from default (log points). Literature range ~2-5% (Borensztein & Panizza 2009). */
   defaultOutputLoss: 0.03,
+  /** The budget: civil spending is what taxes leave after the army and the balance the government aims for; it adjusts
+   *  over adjustYears (multi-year consolidations), and until then borrowing fills the gap. warBorrowed: share of war
+   *  spending above the peacetime level that is borrowed (assumption: about half, as in the world wars).
+   *  Short run: 1% of GDP more spending raises output by spendMultiplier × government effectiveness (0-1) × (1 − imports/GDP):
+   *  ≈ 0.75 in rich and 0.1-0.3 in emerging economies; 1% more taxes lowers it by taxMultiplier; both are up to 60%
+   *  larger in slumps and 40% smaller in booms (perGap) and vanish within about five years (adaptYears), as in the IMF
+   *  survey of 41 studies (Batini, Eyraud, Forni & Weber 2014).
+   *  Long run: growth per year falls by taxDrag per unit of taxes and rises by civilGain per unit of civil spending above
+   *  the start: 10% more taxes (3.5% of GDP) change growth by −0.2 pp if spent unproductively, +0.2 pp if spent
+   *  productively (meta-analysis, Alinaghi & Reed 2021); civil spending is taken as half productive. floor: least civil
+   *  spending relative to the start (assumption). */
+  fiscal: { adjustYears: 3, warBorrowed: 0.5, spendMultiplier: 1, taxMultiplier: 0.25, perGap: 10, adaptYears: 2, taxDrag: 0.057, civilGain: 0.057, floor: 0.4 },
   /** Fiscal reaction: primary balance responds by this much per unit debt/GDP above baseline (Bohn 1998 ~0.03-0.05). */
   bohn: 0.04,
 
@@ -154,12 +182,17 @@ export const DEFAULT_PARAMS = {
     approvalNoise: 0.03,   // quarterly news/scandal shocks to approval
     voteGrowth: 1.5,       // approval per unit growth surprise (1 pp growth ≈ 1.5 pp approval; economic-voting literature)
     voteMisery: 0.01,      // approval per misery-index point (unemployment + compressed inflation)
+    /** approval lost per unit of GDP of recent cuts in civil spending and of tax rises (a consolidation of 1% of GDP
+     *  costs ≈ 1.6 points within a year, Heimberger & Matzner 2026; mostly cuts, taxes little: Jacques & Haffert
+     *  2021), and gained from recent spending increases (assumption) */
+    voteCuts: 3, voteTaxes: 0.5, voteSpending: 1,
     fatigue: 0.015,        // approval lost per year in office after two years ("cost of ruling")
     perfYears: 8, legitYears: 4,
     unrestYears: 0.5, unrestNoise: 0.02,
     /** Unrest log-odds per unit change from baseline. Signs follow the conflict literature (misery, legitimacy,
-     *  youth bulges: Urdal 2006; religious polarisation: Montalvo & Reynal-Querol 2005); magnitudes are assumptions. */
-    unrestW: { misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3 },
+     *  youth bulges: Urdal 2006; religious polarisation: Montalvo & Reynal-Querol 2005); magnitudes are assumptions,
+     *  except cuts (with approval, civil spending cuts of 5% of GDP double the odds: Ponticelli & Voth 2020). */
+    unrestW: { cuts: 5, misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3 },
     instabilityCost: 0.02, // annual output loss per unit of unrest above baseline (Aisen & Veiga 2013 order of magnitude)
     ideologyFiscal: 0.1,   // revenue/GDP moves ±10% of baseline with governing orientation (partisan theory; assumption)
     policyYears: 4,
@@ -193,12 +226,24 @@ export const DEFAULT_PARAMS = {
     powers: 12,            // the largest military powers are all paired with each other
     trustYears: 5,         // trust adjusts toward its drivers over ~5 years (assumption)
     grievanceYears: 15,    // grievances fade slowly: decades-old conflicts still weigh (assumption)
+    /** Quarrels no settlement has ended (baseline list): grievance never fades below floor × weight. settle: yearly
+     *  chance of a settlement at neutral trust and weight 0, × (1 + trust)(1 − weight): a claim to a whole country does
+     *  not end in a compromise. lost: weight of the quarrel left by annexed land or a breakaway state. All assumptions. */
+    disputes: { floor: 1.5, settle: 0.02, lost: 0.5 },
     friendShoring: 0.3,    // bilateral trade × e^(0.3·Δtrust) (political relations shape trade; magnitude assumption)
     /** Trust = tanh(c + Σ drivers). Weights are assumptions; UN-voting distance is the dominant term because it is
      *  the best observed proxy of foreign-policy alignment (Bailey, Strezhnev & Voeten 2017). */
     trust: { c: 0.9, fp: 0.35, ideo: 0.5, trade: 0.5, ally: 0.8, rel: 0.4, grievance: 0.5, sanctions: 0.6 },
-    /** Crises: world rate ≈ 4 a year (International Crisis Behavior project order of magnitude since 1990). */
-    crisis: { perYear: 4, max: 0.3, threat: 6, grievance: 2, trust: 2, unrest: 2, grievanceAdd: 0.4, trustLoss: 0.15 },
+    /** Crises: 120 in the 32 years 1990-2021 (International Crisis Behavior project 14), of which 14% between a great power
+     *  and a distant country. The weights are a Poisson fit of the crises of 2001-2021 on what the model knows about each
+     *  pair in 2000 and 2010; fitted on 2001-10 alone, the 40 pairs it calls riskiest have 65% of the crises of 2011-21
+     *  (35% with the hand-set weights used before). Caveat: the list of disputes was written with hindsight, so `claim` is
+     *  probably somewhat too high. near: nearness; claim: weight of an unsettled dispute between them; via: of one with a
+     *  country the other side has promised to defend; grievance: of ln(1 + grievance); democracy: of the less democratic
+     *  side's index. stepIn: chance that the strongest great power pledged to defend one side is drawn in
+     *  (the USA was in 6 of the 22 crises Taiwan, South Korea, Japan, the Philippines and Turkey had with outsiders). reach:
+     *  nearness of a distant country to a great power (one of the `powers`) with a quarrel. */
+    crisis: { perYear: 3.75, reach: 0.5, near: 1.7, claim: 3.2, via: 1.8, grievance: 0.2, trust: 1, unrest: 1, democracy: 3.8, stepIn: 0.27, grievanceAdd: 0.4, trustLoss: 0.15 },
     /** Sanctions: new directed episodes per year (assumption, order of magnitude of the Global Sanctions Data Base,
      *  which counts a multilateral package once; here every sender counts); lifting ≈ 12%/yr at neutral trust;
      *  trade cut 60% for comprehensive measures (EU-Russia trade fell ~60% in 2021-23); productivity cost up to
@@ -209,8 +254,11 @@ export const DEFAULT_PARAMS = {
        *  decades), multiplied by e^(8·democratic gain) after regime change. Assumptions. */
       unLiftBase: 0.03, unLiftDemocracy: 8 },
     /** Alliances: hazards saturate at max/yr; rates calibrated to ATOP (data build). accept: members' mean trust
-     *  needed; region: weight of mean proximity to the members (alliances are mostly regional). */
-    alliances: { max: 0.3, trust: 3, threat: 3, accept: 0.3, region: 3, leaveTrust: 0.1 },
+     *  needed; region: weight of mean proximity to the members (alliances are mostly regional). accession: yearly chance
+     *  that a country which may join a multilateral treaty and is trusted by its members does so (10 of the 19 such
+     *  European states of 2000, Russia and Belarus aside, were in NATO by 2018: 4.1% a year; 21 of 55 African Union
+     *  states ratified its 2005 defence pact by 2018: 3.6%). */
+    alliances: { max: 0.3, accession: 0.04, trust: 3, threat: 3, accept: 0.3, region: 3, leaveTrust: 0.1 },
   },
 
   // --- military ---
@@ -257,14 +305,18 @@ export const DEFAULT_PARAMS = {
       // group that lost power within downgradedYears; territorial: P(war over territory) with / without an excluded
       // group that has a homeland (UCDP 1990-2023: about half of civil conflicts are over territory)
       powerless: 1.0, discriminated: 2.5, downgraded: 1.0, downgradedYears: 10, territorial: [0.65, 0.3] },
-    /** Interstate onset (pair-year logit; Bremer 1992 "dangerous dyads", Russett & Oneal 2001): contiguity,
-     *  joint democracy, grievance (rivalry), distrust, power parity, shared alliance, nuclear deterrence. Saturates at
-     *  max per pair-year: even enduring rivalries (India-Pakistan) fight a few times per half-century. */
-    interstate: { max: 0.08, contiguity: 2, jointDemocracy: 1.5, grievance: 1.2, distrust: 2, parity: 0.8, alliance: 1.2, nuclear: 2.5, unrest: 1,
-      /** Only the largest militaries project force: countries without a land border fight only if one of them
-       *  ranks among the top `projection` by military capital and the pair has a quarrel (grievance above
-       *  distantGrievance, from past disputes or crises). */
-      projection: 15, distantGrievance: 0.3 },
+    /** Interstate onset (pair-year logit): contiguity, ln(1 + grievance), distrust, democracy of the less democratic side
+     *  and unrest from a Poisson fit of the 65 deadly clashes between states of 2001-2014 (COW MID 4.03) on what the
+     *  model knows about each pair in 2000. Being equally strong had no effect there. Shared alliance and nuclear
+     *  deterrence are assumptions (Bremer 1992, Russett & Oneal 2001): they stop wars more than clashes. Saturates at max
+     *  per pair-year: even enduring rivalries (India-Pakistan) fight a few times per half-century. steady: the first year's
+     *  rate as a multiple of UCDP's 0.5 a year: the start is tenser than what follows, and the average over the next 30
+     *  years should match (measured with 1: 0.33 a year). */
+    interstate: { max: 0.08, steady: 1.5, contiguity: 3, democracy: 2.6, grievance: 1.3, distrust: 0.35, alliance: 1.2, nuclear: 2.5, unrest: 2.3,
+      /** Wars need a quarrel: a grievance above motive, from an open dispute, a past conflict or a recent crisis. Only the
+       *  largest militaries project force: countries without a land border fight only if one of them ranks among the top
+       *  `projection` by military capital. */
+      projection: 15, motive: 0.3 },
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
      *  and tails by the ensemble test. */
     duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },
@@ -296,9 +348,10 @@ export const DEFAULT_PARAMS = {
       maxDeathShare: 0.01, maxRefugeeShare: 0.004,
       /** rebel-held territory costs the state output (domestic cycle, per year per share held) and legitimacy */
       rebelOutput: 0.1, rebelLegitimacy: 0.2 },
-    /** Mobilisation: belligerents' military spending moves toward 4% of GDP plus up to 25% for the country fought
-     *  over (Ukraine 2023 ≈ 37%, Russia ≈ 6%), relaxing back to the pre-war level after (≈ 5 years). */
-    mobilise: { base: 0.04, home: 0.25, years: 1, demobYears: 5 },
+    /** Mobilisation: in wars between states, military spending moves toward 4% of GDP plus up to 25% for the country
+     *  fought over (Ukraine 2023 ≈ 37%, Russia ≈ 6%); a full civil war adds up to 8% (Sri Lanka spent 5-6% in its war,
+     *  Angola 17% in 1999); it relaxes back to the peacetime level after (≈ 5 years). */
+    mobilise: { base: 0.04, home: 0.25, civil: 0.08, years: 1, demobYears: 5 },
     /** Allies: a defence-treaty partner joins the defender with probability join·(1 + trust)/2 × reach, halved for
      *  multilateral treaties. Leeds et al. (2000) find commitments honoured ≈ 75% of the time when formally invoked,
      *  but invocations are rare: since 1990 almost no UCDP interstate conflict had states joining as belligerents. */

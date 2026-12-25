@@ -1,5 +1,7 @@
 # Plan: the most realistic world simulation we can build
 
+*The next stage, including the playable game, is planned in [GRAND_PLAN.md](GRAND_PLAN.md).*
+
 Phases 1-4 are complete: demography, economy and trade, religion, domestic politics with parties, diplomacy and
 international organisations, armed conflict with provinces, occupation and new states. This plan lists everything
 still to do, in the order that adds the most realism per unit of work. Every step ships as its own pull request with

@@ -3,10 +3,13 @@
 //   trust      (−1..1) relaxes toward tanh(c + D), D = −fp·|UN-voting position gap| − ideo·|democracy gap|
 //              + trade·ln(1 + 10·trade dependence) + ally·[co-members] + rel·(religious similarity − ½)
 //              − grievance·g − sanctions·s. Initial trust is the same formula at baseline (no separate data).
-//   grievance  accumulates from crises and sanctions, decays slowly (long memory of conflicts)
+//   grievance  accumulates from crises and sanctions, decays slowly (long memory of conflicts), but not below what an
+//              unresolved dispute keeps alive
+//   claim      weight of such a dispute (baseline list; annexed land and breakaway states add new ones); may be settled
 //   threat     i's perception of j = proximity × j's share of their combined military capital × (1 − trust)/2
 // Decisions, each a saturating hazard whose constant is solved at t0 to the observed base rate:
-//   crises     between nearby, threatening, distrustful pairs (target: ICB order of magnitude)
+//   crises     between threatening, distrustful pairs that are near each other, or where a great power has a quarrel or has
+//              promised to defend a country the other side has a quarrel with (target: ICB rate)
 //   sanctions  directed; driven by threat, grievance, the target's recent coups (democratic senders), allies already
 //              sanctioning (coalitions), relative size; deterred by trade dependence and trust. Lifted at a rate
 //              rising with trust. Effects: bilateral trade cut, productivity loss for the target, grievance.
@@ -14,13 +17,14 @@
 //              and are lifted only collectively (regime change makes lifting more likely); none are imposed anew yet.
 //   alliances  joining an existing defence treaty (trust in members + protection against the main threat),
 //              leaving one (distrust of members), forming a new bilateral pact (trust + shared threat); targets from
-//              ATOP 2001-2018 accession, exit and formation rates
+//              ATOP 2001-2018 accession, exit and formation rates. TREATIES says who may join each treaty; treaties
+//              of an organisation (EU, ECOWAS, African Union) are open to its members only
 // Trust also moves trade ("friend-shoring"): pair flows scale with exp(friendShoring·(trust − baseline trust)).
 // Every decision event stores the inputs of its utility, which the UI shows as the reason.
 import type { Baseline } from '../types';
 import type { Params } from '../params';
 import type { Rng } from '../rng';
-import type { WorldState, SimEvent, Treaty } from '../state';
+import { defenders, type WorldState, type SimEvent, type Treaty } from '../state';
 import { contiguity, worldGdp, exportShare, type TradeNet } from './trade';
 import { sharedOrgs } from './organisations';
 
@@ -78,7 +82,7 @@ export function buildPairs(b: Baseline, trade: TradeNet, milCap: Float64Array, p
   contiguity(b).forEach((s, a) => s.forEach((id) => add(a, idx.get(id)!)));
   for (const t of b.meta.diplomacy.treaties) for (const x of t.members) for (const y of t.members) add(idx.get(x)!, idx.get(y)!);
   for (const s of b.meta.diplomacy.sanctions) if (s.sender !== 'UN') add(idx.get(s.sender)!, idx.get(s.target)!);
-  for (const g of b.meta.diplomacy.grievances) add(idx.get(g.a)!, idx.get(g.b)!);
+  for (const g of [...b.meta.diplomacy.grievances, ...b.meta.diplomacy.disputes]) add(idx.get(g.a)!, idx.get(g.b)!);
   const powers = Array.from({ length: n }, (_, k) => k).sort((x, y) => milCap[y] - milCap[x] || x - y).slice(0, p.diplomacy.powers);
   for (const x of powers) for (const y of powers) add(x, y);
   const keys = [...set].sort((x, y) => x - y), P = keys.length;
@@ -156,7 +160,8 @@ function solveOffset(z: number[], hmax: number, target: number): number {
 
 export function initDiplomacy(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: PairNet): void {
   const idx = new Map(b.countries.map((c, k) => [c.id, k])), f = st.f;
-  st.treaties = b.meta.diplomacy.treaties.map((t) => ({ id: t.id, label: t.label ?? null, members: t.members.map((m) => idx.get(m)!).sort((x, y) => x - y), since: t.since }));
+  st.treaties = b.meta.diplomacy.treaties.map((t) => ({ id: t.id, label: t.label ?? null, members: t.members.map((m) => idx.get(m)!).sort((x, y) => x - y), since: t.since,
+    ...(t.pledged && { pledged: t.pledged.map((m) => idx.get(m)!).sort((x, y) => x - y) }) }));
   for (let c = 0; c < st.n; c++) { f.fp[c] = f.fp0[c] = b.countries[c].fields.unIdeal!.v; f.demoPrevY[c] = f.demo[c]; }
   for (const s of b.meta.diplomacy.sanctions) {
     if (s.sender === 'UN') { f.unSanction[idx.get(s.target)!] = s.intensity; continue; }
@@ -164,14 +169,18 @@ export function initDiplomacy(st: WorldState, b: Baseline, p: Params, trade: Tra
     if (a < c) st.pair.sancIJ[q] = Math.max(st.pair.sancIJ[q], s.intensity); else st.pair.sancJI[q] = Math.max(st.pair.sancJI[q], s.intensity);
   }
   for (const g of b.meta.diplomacy.grievances) st.pair.grievance[pairOf(net, st.n, idx.get(g.a)!, idx.get(g.b)!)] = g.g;
+  for (const d of b.meta.diplomacy.disputes) {
+    const q = pairOf(net, st.n, idx.get(d.a)!, idx.get(d.b)!);
+    st.pair.claim[q] = d.w; st.pair.grievance[q] = Math.max(st.pair.grievance[q], p.diplomacy.disputes.floor * d.w);
+  }
   const W = worldGdp(f.gdp), ally = allyFlags(st, net);
   for (let q = 0; q < net.i.length; q++) st.pair.trust[q] = st.pair.trust0[q] = Math.tanh(driverValues(st, p, trade, net, q, W, ally, scratch));
   applyTradeEffects(st, p, trade, net);
   // hazard constants: world totals at baseline = observed base rates
-  const P = p.diplomacy, z = scores(st, p, trade, net, W, ally);
-  st.g.offCrisis = solveOffset(z.crisis, P.crisis.max, P.crisis.perYear);
+  const P = p.diplomacy, z = scores(st, b, p, trade, net, W, ally);
+  st.g.offCrisis = solveOffset(z.crisis, 1, P.crisis.perYear);
   st.g.offSanction = solveOffset(z.sanction, P.sanctions.max, P.sanctions.perYear);
-  st.g.offJoin = solveOffset(z.join, P.alliances.max, b.meta.baseRates.alliances.accessionsPerYear);
+  st.g.offJoin = solveOffset(z.join, P.alliances.max, P.alliances.accession * z.join.filter(Number.isFinite).length);
   st.g.offLeave = solveOffset(z.leave, P.alliances.max, b.meta.baseRates.alliances.exitsPerYear);
   st.g.offPact = solveOffset(z.pact, P.alliances.max, b.meta.baseRates.alliances.newTreatiesPerYear);
 }
@@ -201,17 +210,48 @@ function mainThreats(st: WorldState, net: PairNet, ally: Uint8Array) {
   return { T, src };
 }
 
+/** near: how close each pair's quarrels bring it: neighbours by distance, great powers with a quarrel wherever they are.
+ *  via: weight of a dispute one side has with a country the other, a great power, has promised to defend (the USA and
+ *  China over Taiwan), or of a war against a country it arms (the USA and Russia over Ukraine); over: that country, −1 if
+ *  there is none. */
+function contact(st: WorldState, p: Params, net: PairNet, ally: Uint8Array) {
+  const P = p.diplomacy, n = st.n, g = st.pair.grievance, motive = p.conflict.interstate.motive, power = new Uint8Array(n);
+  Array.from({ length: n }, (_, c) => c).sort((x, y) => st.f.milCap[y] - st.f.milCap[x] || x - y).slice(0, P.powers).forEach((c) => { power[c] = 1; });
+  const over = new Int32Array(g.length).fill(-1), via = new Float64Array(g.length);
+  const near = Float64Array.from(net.prox, (x, q) => Math.max(x < 0.3 ? 0 : x, (power[net.i[q]] || power[net.j[q]]) && g[q] > motive ? P.crisis.reach : 0));
+  for (const t of st.treaties) for (const a of defenders(t)) if (power[a]) for (const x of t.members) if (x !== a) for (const q of net.of[x]) {
+    const c = net.i[q] === x ? net.j[q] : net.i[q], qa = c === a ? -1 : pairOf(net, n, a, c);
+    if (qa < 0 || ally[qa]) continue;
+    const s = st.pair.claim[q] * net.prox[q];
+    if (s > via[qa]) { via[qa] = s; over[qa] = x; near[qa] = Math.max(near[qa], P.crisis.reach); }
+  }
+  for (const w of st.wars) if (w.kind === 'interstate') for (let a = 0; a < n; a++) {
+    const qa = pairOf(net, n, a, w.a[0]), qd = pairOf(net, n, a, w.loc);
+    if (!power[a] || qa < 0 || qd < 0 || w.a.includes(a) || w.b.includes(a) || !(st.pair.trust[qd] - st.pair.trust[qa] > p.conflict.aid.min)) continue;
+    via[qa] = Math.max(via[qa], P.crisis.reach); over[qa] = w.loc; near[qa] = Math.max(near[qa], P.crisis.reach);
+  }
+  return { near, via, over, power };
+}
+
+/** The strongest great power that has promised to defend x and is not allied to its enemy; −1 if none. */
+function protector(st: WorldState, net: PairNet, ally: Uint8Array, power: Uint8Array, x: number, enemy: number): number {
+  let best = -1;
+  for (const t of st.treaties) if (t.members.includes(x)) for (const d of defenders(t))
+    if (d !== x && d !== enemy && power[d] && !ally[pairOf(net, st.n, d, enemy)] && (best < 0 || st.f.milCap[d] > st.f.milCap[best])) best = d;
+  return best;
+}
+
 /** Risk scores (before the calibrated constant) for every candidate decision, in a fixed order. */
-function scores(st: WorldState, p: Params, trade: TradeNet, net: PairNet, W: number, ally: Uint8Array) {
+function scores(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: PairNet, W: number, ally: Uint8Array) {
   const f = st.f, P = p.diplomacy, n = st.n;
   const crisis: number[] = [], sanction: number[] = [], join: number[] = [], leave: number[] = [], pact: number[] = [];
-  const { T, src } = mainThreats(st, net, ally);
+  const { T, src } = mainThreats(st, net, ally), { near, via, over, power } = contact(st, p, net, ally);
   // share of each country's treaty partners already sanctioning a target (coalitions)
   for (let q = 0; q < net.i.length; q++) {
     const a = net.i[q], c = net.j[q], tr = st.pair.trust[q], g = st.pair.grievance[q];
-    const ta = threatOf(st, net, q, a, c), tc = threatOf(st, net, q, c, a);
     const k = P.crisis;
-    crisis.push(net.prox[q] < 0.3 ? -Infinity : k.threat * (ta + tc) + k.grievance * g - k.trust * tr + k.unrest * Math.max(f.unrest[a], f.unrest[c]));
+    crisis.push(near[q] ? k.near * near[q] + k.claim * st.pair.claim[q] + k.via * via[q] + k.grievance * Math.log1p(g) - k.trust * tr
+      + k.unrest * Math.max(f.unrest[a], f.unrest[c]) - k.democracy * Math.min(f.demo[a], f.demo[c]) : -Infinity);
     for (let dir = 0; dir < 2; dir++) {
       const s = dir ? c : a, t = dir ? a : c, on = dir ? st.pair.sancJI[q] : st.pair.sancIJ[q];
       // sanctions need a trigger on the target (a coup, a democratic crackdown, a security threat to the sender or an
@@ -233,15 +273,15 @@ function scores(st: WorldState, p: Params, trade: TradeNet, net: PairNet, W: num
       const prot = src[c] >= 0 ? cap / (cap + f.milCap[src[c]] + 1) : 0;
       // members weigh distrust of their partners against the protection the treaty gives
       // exits come from members whose alignment has changed (distrust of partners); trusted alliances do not decay by noise
-      if (t.members.includes(c)) { leave.push(meanTrust > P.alliances.leaveTrust ? -Infinity : -P.alliances.trust * meanTrust - P.alliances.threat * T[c] * prot * 10); join.push(-Infinity); continue; }
+      if (t.members.includes(c)) { leave.push(meanTrust > P.alliances.leaveTrust || TREATIES[t.id]?.all ? -Infinity : -P.alliances.trust * meanTrust - P.alliances.threat * T[c] * prot * 10); join.push(-Infinity); continue; }
       leave.push(-Infinity);
-      // only multilateral treaties take new members (bilateral pacts are not open to accession), and members must
-      // trust the applicant on average (checked here so the calibrated rate already includes acceptance)
-      if (Number.isNaN(meanTrust) || t.members.length < 3 || meanTrust <= P.alliances.accept) { join.push(-Infinity); continue; }
+      // the treaty must be open to the applicant, the members must trust it on average and none may distrust it:
+      // accession is by unanimous agreement (checked here so the calibrated rate already includes acceptance)
+      if (!(meanTrust > P.alliances.accept) || !mayJoin(st, b, c, t) || t.members.some((m) => { const q = pairOf(net, n, c, m); return q >= 0 && st.pair.trust[q] < 0; })) { join.push(-Infinity); continue; }
       join.push(P.alliances.trust * meanTrust + P.alliances.threat * T[c] * prot * 10 + P.alliances.region * treatyProx(st, net, c, t));
     }
   }
-  return { crisis, sanction, join, leave, pact, T, src };
+  return { crisis, sanction, join, leave, pact, T, src, over, power };
 }
 
 /** Mean trust between c and a treaty's (other) members; members without a relation count as neutral (0).
@@ -284,27 +324,40 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
   const f = st.f, P = p.diplomacy, n = st.n, W = worldGdp(f.gdp);
   const relax = 1 - Math.exp(-1 / P.trustYears), gDecay = Math.exp(-1 / P.grievanceYears);
   // foreign-policy position moves with regime change (cross-sectional UN-voting slope on democracy)
+  for (const t of st.treaties) syncWithOrganisation(st, t);
   for (let c = 0; c < n; c++) f.fp[c] = f.fp0[c] + b.meta.diplomacy.foreignPolicy.slopeOnDemocracy * (f.demo[c] - f.demo0[c]);
   // 1. relations
   const ally = allyFlags(st, net);
   for (let q = 0; q < net.i.length; q++) {
-    st.pair.grievance[q] *= gDecay;
+    const floor = P.disputes.floor * st.pair.claim[q];
+    st.pair.grievance[q] = floor + (st.pair.grievance[q] - floor) * gDecay;
     st.pair.trust[q] += (Math.tanh(driverValues(st, p, trade, net, q, W, ally, scratch)) - st.pair.trust[q]) * relax;
   }
   // 2. decisions: scores are computed once from the state at the start of the step (order independence);
   //    every candidate always consumes one random number
-  const z = scores(st, p, trade, net, W, ally);
+  const z = scores(st, b, p, trade, net, W, ally);
   let iC = 0, iS = 0, iP = 0;
   for (let q = 0; q < net.i.length; q++) {
     const a = net.i[q], c = net.j[q];
-    const uC = rng.next(), uS1 = rng.next(), uS2 = rng.next(), uL1 = rng.next(), uL2 = rng.next(), uP = rng.next();
-    const tr = st.pair.trust[q];
+    const uC = rng.next(), uS1 = rng.next(), uS2 = rng.next(), uL1 = rng.next(), uL2 = rng.next(), uP = rng.next(), uD = rng.next();
+    const tr = st.pair.trust[q], claim = st.pair.claim[q];
     const why = () => ({ trust: tr, grievance: st.pair.grievance[q], threatAB: threatOf(st, net, q, a, c), threatBA: threatOf(st, net, q, c, a) });
     // crises
-    const zc = z.crisis[iC++];
-    if (uC < P.crisis.max * logistic(zc + st.g.offCrisis)) {
-      emit(st, { k: 'diplomatic_crisis', c: a, o: c, x: { ...why(), unrest: Math.max(f.unrest[a], f.unrest[c]) } });
-      st.pair.grievance[q] += P.crisis.grievanceAdd; st.pair.trust[q] = Math.max(-1, tr - P.crisis.trustLoss);
+    const hC = logistic(z.crisis[iC++] + st.g.offCrisis);
+    if (uC < hC) {
+      emit(st, { k: 'diplomatic_crisis', c: a, o: c, x: { ...why(), unrest: Math.max(f.unrest[a], f.unrest[c]), claim, over: claim > 0 ? -1 : z.over[q] } });
+      const sour = (k: number) => { st.pair.grievance[k] += P.crisis.grievanceAdd; st.pair.trust[k] = Math.max(-1, st.pair.trust[k] - P.crisis.trustLoss); };
+      sour(q);
+      // the strongest great power pledged to defend one side may step in (given a crisis, uC / hC is a fresh uniform number)
+      if (uC < hC * P.crisis.stepIn) for (const [x, enemy] of [[a, c], [c, a]]) {
+        const d = protector(st, net, ally, z.power, x, enemy), qd = d < 0 ? -1 : pairOf(net, n, d, enemy);
+        if (qd < 0) continue;
+        emit(st, { k: 'diplomatic_crisis', c: d, o: enemy, x: { trust: st.pair.trust[qd], grievance: st.pair.grievance[qd], claim: 0, over: x, stepIn: 1 } });
+        sour(qd);
+      }
+    } else if (claim > 0 && uD < P.disputes.settle * (1 + tr) * (1 - claim)) {
+      st.pair.claim[q] = 0;
+      emit(st, { k: 'dispute_settled', c: a, o: c, v: claim, x: { trust: tr } });
     }
     // sanctions, both directions
     for (const [s, t, field, uS, uL] of [[a, c, 'sancIJ', uS1, uL1], [c, a, 'sancJI', uS2, uL2]] as const) {
@@ -336,16 +389,16 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
       const uJ = rng.next(), uX = rng.next(), t = st.treaties[k];
       if (t.members.includes(c)) {
         if (uX < P.alliances.max * logistic(z.leave[iT] + st.g.offLeave)) {
-          t.members = t.members.filter((m) => m !== c);
-          emit(st, { k: 'alliance_left', c, o: t.members[0] ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t) } });
+          t.members = t.members.filter((m) => m !== c); if (t.pledged) t.pledged = t.pledged.filter((m) => m !== c);
+          emit(st, { k: 'alliance_left', c, o: t.members[0] ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), treaty: treatyIndex(t) } });
         }
       } else if (Number.isFinite(z.join[iT]) && uJ < P.alliances.max * logistic(z.join[iT] + st.g.offJoin)) {
-        t.members = [...t.members, c].sort((x, y) => x - y);
-        emit(st, { k: 'alliance_joined', c, o: t.members.find((m) => m !== c) ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), threat: z.T[c], threatFrom: z.src[c] } });
+        t.members = [...t.members, c].sort((x, y) => x - y); if (t.pledged) t.pledged.push(c);
+        emit(st, { k: 'alliance_joined', c, o: t.members.find((m) => m !== c) ?? -1, v: t.members.length, x: { trustInMembers: treatyTrust(st, net, c, t), threat: z.T[c], threatFrom: z.src[c], treaty: treatyIndex(t) } });
       }
     }
   }
-  st.treaties = st.treaties.filter((t) => t.members.length >= 2);
+  st.treaties = st.treaties.filter((t) => t.members.length >= 2 && defenders(t).length);
   // UN Security Council regimes: lifted collectively, more likely after democratisation (fixed draw per country)
   for (let c = 0; c < n; c++) {
     const u = rng.next();
@@ -368,20 +421,55 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
   }
 }
 
-/** Common names of the multilateral ATOP treaties in the 2023 baseline (display only; not part of the saved state). */
-const ATOP_NAMES: Record<string, string> = {
-  ATOP3075: 'Rio Treaty', ATOP3150: 'Organization of American States', ATOP3205: 'Arab League defence treaty',
-  ATOP3895: 'ECOWAS defence protocol', ATOP3900: 'Organisation of Eastern Caribbean States', ATOP3995: 'Arab Maghreb Union',
-  ATOP4220: 'CSTO', ATOP4400: 'Commonwealth of Independent States', ATOP4678: 'Central American security treaty',
-  ATOP4778: 'Eastern Caribbean Regional Security System', ATOP4945: 'Central African mutual assistance pact',
-  ATOP4965: 'Gulf Cooperation Council defence pact', ATOP4985: 'SADC mutual defence pact',
-  ATOP5055: 'African Union common defence pact', ATOP5090: 'Great Lakes defence pact',
+const EX_SOVIET = 'ARM AZE BLR GEO KAZ KGZ MDA RUS TJK TKM UKR UZB', CARIBBEAN = 'ATG BHS BRB BLZ DMA GRD GUY HTI JAM KNA LCA SUR TTO VCT';
+const ARAB = 'ARE BHR COM DJI DZA EGY IRQ JOR KWT LBN LBY MAR MRT OMN PSE QAT SAU SDN SOM SYR TUN YEM', AMERICAS = '@North_America @South_America';
+/** The multilateral treaties: common name, and who may join. open: country ids or @continents, minus ids after a '-'
+ *  (treaties not listed here take no new members); org: only members of this organisation (all: every one of them).
+ *  NATO is open to "any other European State" (Article 10); constitutionally neutral and micro-states are left out. */
+const TREATIES: Record<string, { name: string; open?: string; org?: string; all?: boolean }> = {
+  ATOP3075: { name: 'Rio Treaty', open: AMERICAS }, ATOP3130: { name: 'Western European Union' }, ATOP3150: { name: 'Organization of American States', open: AMERICAS },
+  ATOP3180: { name: 'NATO', open: '@Europe TUR CYP GEO USA CAN -AUT -CHE -IRL -MLT -MDA -AND -LIE -MCO -SMR -VAT' },
+  ATOP3205: { name: 'Arab League defence treaty', open: ARAB }, ATOP3895: { name: 'ECOWAS defence protocol', org: 'ECOWAS' },
+  ATOP3900: { name: 'Organisation of Eastern Caribbean States' }, ATOP3995: { name: 'Arab Maghreb Union', open: 'DZA EGY LBY MAR MRT TUN' },
+  ATOP4175: { name: 'EU mutual defence (TEU 42.7)', org: 'EU', all: true },
+  ATOP4220: { name: 'CSTO', open: EX_SOVIET }, ATOP4400: { name: 'Commonwealth of Independent States', open: EX_SOVIET },
+  ATOP4678: { name: 'Central American security treaty', open: 'BLZ CRI DOM GTM HND NIC PAN SLV' },
+  ATOP4778: { name: 'Eastern Caribbean Regional Security System', open: CARIBBEAN },
+  ATOP4945: { name: 'Central African mutual assistance pact', open: 'AGO BDI CAF CMR COD COG GAB GNQ RWA STP TCD' },
+  ATOP4965: { name: 'Gulf Cooperation Council defence pact', open: 'ARE BHR KWT OMN QAT SAU JOR MAR YEM' }, // Jordan and Morocco were invited in 2011, Yemen applied
+  ATOP4985: { name: 'SADC mutual defence pact', open: 'AGO BWA COD COM LSO MDG MOZ MUS MWI NAM SWZ SYC TZA ZAF ZMB ZWE' },
+  ATOP5055: { name: 'African Union common defence pact', org: 'AU' },
+  ATOP5090: { name: 'Great Lakes defence pact', open: 'AGO BDI CAF COD COG KEN RWA SDN SSD TZA UGA ZMB' },
+  AES2023: { name: 'Alliance of Sahel States', open: 'BFA MLI NER TCD GIN TGO' }, // neighbours whose governments have shown interest
 };
+
+/** Position of a treaty in TREATIES (−1: not listed) and its name back; events store the number. */
+const treatyIndex = (t: Treaty) => Object.keys(TREATIES).indexOf(t.id);
+export const treatyName = (i: number): string | undefined => Object.values(TREATIES)[i]?.name;
+
+/** May country c join treaty t? By the treaty's own rules, and never with a foreign army on its soil. */
+export function mayJoin(st: WorldState, b: Baseline, c: number, t: Treaty): boolean {
+  const r = TREATIES[t.id];
+  if (!r || st.wars.some((w) => w.kind === 'interstate' && w.loc === c)) return false;
+  if (r.org) return st.orgMember[c * st.nOrg + st.orgIds.indexOf(r.org)] === 1;
+  // states born during a run are judged by their parent's place on the map
+  const bc = b.countries[c], open = r.open?.split(' ') ?? [];
+  return !open.includes(`-${bc.id}`) && (open.includes(bc.id) || open.includes(`@${bc.continent.replace(' ', '_')}`));
+}
+
+/** Treaties of an organisation follow its membership: leaving it ends them, and (all) joining it brings them. */
+function syncWithOrganisation(st: WorldState, t: Treaty): void {
+  const r = TREATIES[t.id];
+  if (!r?.org) return;
+  const o = st.orgIds.indexOf(r.org), status = (c: number) => st.orgMember[c * st.nOrg + o];
+  t.members = Array.from({ length: st.n }, (_, c) => c).filter((c) => (t.members.includes(c) ? status(c) === 1 || status(c) === 2 : r.all && status(c) === 1));
+}
 
 /** Treaty label for display: the curated or common name, else the members. */
 export function treatyLabel(t: Treaty, name: (c: number) => string): string {
-  const known = t.label ?? ATOP_NAMES[t.id];
+  const known = t.label ?? TREATIES[t.id]?.name;
   if (known) return known;
+  if (t.members.length === 2 && t.pledged) return `${name(t.pledged[0])}'s promise to defend ${name(t.members.find((m) => m !== t.pledged![0])!)}`;
   if (t.members.length === 2) return `${name(t.members[0])}–${name(t.members[1])} defence pact`;
   return `Defence treaty of ${t.members.slice(0, 2).map(name).join(', ')} and ${t.members.length - 2} others`;
 }

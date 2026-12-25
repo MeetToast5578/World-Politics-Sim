@@ -175,7 +175,7 @@ export class Simulation {
     for (const i of r.provinces) for (const j of b.provinces[i].nb) if (!taken.has(j) && st.provinceOwner[j] >= 0) neighbors.add(st.ids[st.provinceOwner[j]]);
     const ns: NewState = { id: `NS${st.newStates.length + 1}`, name, parent: st.ids[parent], provinces: r.provinces.slice(), neighbors: [...neighbors].sort(), day: st.day };
     const pairs = this.extendStructure(ns);
-    growState(st, ns, parent, this.pairs, pairs);
+    growState(st, this.params, ns, parent, this.pairs, pairs);
     // extensive quantities start at zero (the transfer below moves the parent's share); p0-p2 must be zero before it
     for (const k of ['p0', 'p1', 'p2', 'K', 'gdp', 'gdpPrevQ', 'gdpPrevY', 'debt', 'milCap', 'births', 'deaths', 'netMig'] as const) f[k][c] = 0;
     for (const i of r.provinces) st.provinceOwner[i] = c;
