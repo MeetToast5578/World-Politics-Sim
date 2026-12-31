@@ -25,7 +25,7 @@
 import type { Baseline } from '../types';
 import type { Params } from '../params';
 import { Rng } from '../rng';
-import { defenders, type WorldState, type SimEvent, type Treaty } from '../state';
+import { alive, defenders, type WorldState, type SimEvent, type Treaty } from '../state';
 import { addMonths } from '../calendar';
 import { contiguity, worldGdp, exportShare, type TradeNet } from './trade';
 import { sharedOrgs } from './organisations';
@@ -236,7 +236,7 @@ export function initDiplomacy(st: WorldState, b: Baseline, p: Params, trade: Tra
 
 /** Yearly chance of a crisis per pair. */
 export function crisisHazards(st: WorldState, b: Baseline, p: Params, trade: TradeNet, net: PairNet): number[] {
-  return scores(st, b, p, trade, net, worldGdp(st.f.gdp), allyFlags(st, net)).crisis.map((z) => logistic(z + st.g.offCrisis));
+  return scores(st, b, p, trade, net, worldGdp(st.f.gdp), allyFlags(st, net)).crisis.map((z, q) => (alive(st, net.i[q]) && alive(st, net.j[q]) ? logistic(z + st.g.offCrisis) : 0));
 }
 
 /** Recompute the political trade multipliers from sanctions and trust (also called after load). */
@@ -459,7 +459,8 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
     const uC = rng.next(), uS1 = rng.next(), uS2 = rng.next(), uL1 = rng.next(), uL2 = rng.next(), uP = rng.next(), uD = rng.next();
     const tr = st.pair.trust[q], claim = st.pair.claim[q];
     // crises: one at a time, and none between countries at war with each other. Given a crisis, uC / hC is a fresh uniform number
-    const hC = busy.has(q) ? 0 : logistic(z.crisis[iC] + st.g.offCrisis); iC++;
+    const gone = !alive(st, a) || !alive(st, c); // a country that ended has no relations left
+    const hC = busy.has(q) || gone ? 0 : logistic(z.crisis[iC] + st.g.offCrisis); iC++;
     if (uC < hC) {
       const seed = (uC * 4294967296) >>> 0;
       st.crises.push({ id: st.g.crisisSeq++, a, b: c, start: addMonths(st.day, new Rng(seed).int(12)), level: 0, months: 0, over: claim > 0 ? -1 : z.over[q],
@@ -475,11 +476,11 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
         if (uL < P.sanctions.liftBase * Math.exp(P.sanctions.liftTrust * tr)) {
           if (s !== st.g.player) setSanctions(st, p, trade, net, s, t, 0);
         }
-      } else if (s !== st.g.player && uS < P.sanctions.max * logistic(zs + st.g.offSanction)) setSanctions(st, p, trade, net, s, t, tr < -0.5 ? 1 : 0.4);
+      } else if (!gone && s !== st.g.player && uS < P.sanctions.max * logistic(zs + st.g.offSanction)) setSanctions(st, p, trade, net, s, t, tr < -0.5 ? 1 : 0.4);
     }
     // new bilateral defence pact
     const zp = z.pact[iP++];
-    if (a !== st.g.player && c !== st.g.player && uP < P.alliances.max * logistic(zp + st.g.offPact)) signPact(st, p, net, a, c, z.T[a], z.T[c]);
+    if (!gone && a !== st.g.player && c !== st.g.player && uP < P.alliances.max * logistic(zp + st.g.offPact)) signPact(st, p, net, a, c, z.T[a], z.T[c]);
   }
   // treaty accession / exit (per country × treaty, fixed order; treaty list may grow above, new ones are skipped)
   let iT = 0;
@@ -487,7 +488,7 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
   for (let c = 0; c < n; c++) {
     for (let k = 0; k < nT; k++, iT++) {
       const uJ = rng.next(), uX = rng.next(), t = st.treaties[k];
-      if (c === st.g.player) continue;
+      if (c === st.g.player || !alive(st, c)) continue;
       if (t.members.includes(c)) {
         if (uX < P.alliances.max * logistic(z.leave[iT] + st.g.offLeave)) leaveTreaty(st, p, net, c, t, z.T[c], z.src[c]);
       } else if (Number.isFinite(z.join[iT]) && uJ < P.alliances.max * logistic(z.join[iT] + st.g.offJoin)) joinTreaty(st, p, net, c, t, z.T[c], z.src[c]);

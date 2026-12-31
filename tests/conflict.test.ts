@@ -40,8 +40,8 @@ describe('armed conflict', () => {
       years(sim, 1);
       for (const x of sim.st.wars) for (const i of x.held) expect(sim.st.provinceOwner[i]).toBe(x.loc);
     }
-    // every province that changed hands went to a country that annexed territory or became independent
-    const gainers = new Set(sim.st.events.filter((e) => e.k === 'territory_annexed' || e.k === 'independence').map((e) => e.c));
+    // every province that changed hands went to a country that annexed territory, became independent or took in another
+    const gainers = new Set(sim.st.events.filter((e) => ['territory_annexed', 'independence', 'union', 'taken_in', 'conquered'].includes(e.k)).map((e) => e.c));
     sim.st.provinceOwner.forEach((o, i) => { if (o !== owned0[i]) expect(gainers.has(o)).toBe(true); });
   });
   it('a new state: provinces, people and capital move without loss; saves and continuation stay exact', () => {
@@ -70,7 +70,7 @@ describe('armed conflict', () => {
     const sim = new Simulation(b, { seed: 1 }), st = sim.st, f = st.f;
     const ukr = st.ids.indexOf('UKR'), rus = st.ids.indexOf('RUS');
     const P = worldPop(sim), K = f.K[ukr] + f.K[rus], Y = f.gdp[ukr] + f.gdp[rus], pu = totalPop(st, ukr);
-    const moved = transferTerritory(st, ukr, rus, 0.1);
+    const moved = transferTerritory(st, sim.params, ukr, rus, 0.1);
     expect(moved).toBeCloseTo(0.1 * pu, 0);
     expect(worldPop(sim)).toBeCloseTo(P, 0);
     expect(f.K[ukr] + f.K[rus]).toBeCloseTo(K, 0);

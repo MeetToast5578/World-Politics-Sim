@@ -110,7 +110,7 @@ choosing them. The 2000→${LAST} backtest in \`docs/BACKTEST.md\` overlaps the 
 
 ## Result
 
-| | Stage 1 fit | Literature value | Adopted |
+| | Stage 1 fit | Value in params.ts | Adopted |
 |---|---|---|---|
 | catch-up rate (share of log TFP gap closed per year) | ${best.catchUp} | ${D.catchUp} | ${point.catchUp} |
 | frontier TFP growth per year | ${best.frontierGrowth} | ${D.frontierGrowth} | ${point.frontierGrowth} |

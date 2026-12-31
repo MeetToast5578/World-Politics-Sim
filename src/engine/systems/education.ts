@@ -54,7 +54,7 @@ export function educationYearly(st: WorldState, b: Baseline, p: Params): void {
   const f = st.f, cv = b.meta.curves, E = p.education;
   const relax = 1 - Math.exp(-1 / p.transitionYears), decay = Math.exp(-1 / p.residualYears);
   const relaxLearn = 1 - Math.exp(-1 / E.learningYears), pipe = 1 - Math.exp(-1 / E.pipelineYears);
-  const dy = driftYears(st, p); // schooling expanded faster than income alone implies (curve drift, as for fertility)
+  const dy = driftYears(st, E.driftYears); // schooling expanded faster than income alone implies (curve drift, as for fertility)
   for (let c = 0; c < st.n; c++) {
     const y = gdpPppPc(st, c);
     f.eduExpResid[c] *= decay; f.learnResid[c] *= decay;

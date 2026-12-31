@@ -6,6 +6,8 @@
 // Orders use no shared random numbers: the luck of the rest of the world does not depend on what a player does.
 import type { Simulation } from './sim';
 import type { Action, Treaty, War, WorldState } from './state';
+import { alive } from './state';
+import { treatyLabel } from './systems/diplomacy';
 import { HELD } from './systems/budget';
 import { stopPaying } from './systems/economy';
 import { fortunes, giveUp, interstateFlags, joinWar, makePeace } from './systems/conflict';
@@ -172,8 +174,49 @@ export const ACTIONS: Record<string, Rule> = {
 
 /** Why country a.c cannot do this now; null if it can. */
 export function refusal(w: World, a: Action): string | null {
-  const rule = Object.hasOwn(ACTIONS, a.k) ? ACTIONS[a.k] : null, isCountry = (c: unknown) => Number.isInteger(c) && (c as number) >= 0 && (c as number) < w.st.n;
+  const rule = Object.hasOwn(ACTIONS, a.k) ? ACTIONS[a.k] : null, isCountry = (c: unknown) => Number.isInteger(c) && (c as number) >= 0 && (c as number) < w.st.n && alive(w.st, c as number);
   if (!rule) return 'There is no such action.';
   if (!isCountry(a.c) || (rule.o && (!isCountry(a.o) || a.o === a.c))) return 'There is no such country.';
   return rule.refuse(w, a);
+}
+
+/** An order as a button: what it says, the order itself, and why it cannot be given now (null if it can). */
+export interface Offer { group: string; label: string; action: Action; no: string | null }
+
+/** What the player can do on the page of country c: at home, or towards c. */
+export function offers(w: World, c: number): Offer[] {
+  const { st } = w, f = st.f, me = st.g.player, out: Offer[] = [];
+  const offer = (group: string, label: string, action: Omit<Action, 'c'>, hide = false) => {
+    const a = { ...action, c: me }, no = refusal(w, a);
+    if (!no || !hide) out.push({ group, label, action: a, no });
+  };
+  if (me < 0 || !alive(st, me) || !alive(st, c)) return out;
+  if (c === me) {
+    const step = (what: string, k: string, now: number, by: number) => { for (const d of [-by, by]) offer('Budget', `${what} ${pct(now)} of the economy: ${d < 0 ? 'cut' : 'raise'} to ${pct(Math.max(0, now + d))}`, { k, v: now + d }); };
+    step('Taxes', 'budget.taxes', f.rev0[c], 0.01);
+    step('Public services', 'budget.spending', f.held[c] & HELD.spending ? f.civGoal[c] : f.civShare[c], 0.01);
+    step('Army', 'budget.army', f.milex0[c], 0.005);
+    if (f.held[c]) offer('Budget', 'Leave the budget to the ministers again', { k: 'budget.release', id: f.held[c] });
+    offer('Budget', 'Stop paying the public debt', { k: 'budget.default' });
+    st.orgIds.forEach((_, id) => { const org = w.baseline.meta.organisations[id].name; offer('Organisations and alliances', `Apply to join ${org}`, { k: 'org.join', id }, true); offer('Organisations and alliances', `Leave ${org}`, { k: 'org.leave', id }, true); });
+    st.treaties.forEach((t, id) => { const label = treatyLabel(t, (x) => name(w, x)); offer('Organisations and alliances', `Join ${label}`, { k: 'treaty.join', id }, true); offer('Organisations and alliances', `Leave ${label}`, { k: 'treaty.leave', id }, true); });
+    st.groups.forEach((g, id) => { if (g.c === c) for (const v of [1, 0]) offer('Ethnic groups', v ? `Give the ${g.name} a share of power` : `Shut the ${g.name} out of power`, { k: 'group', id, v }, true); });
+    for (const k of st.crises) if (k.level > 0 && (k.a === c || k.b === c)) {
+      const it = `Crisis with ${name(w, k.a === c ? k.b : k.a)}: `, says = { escalate: 'escalate', talk: 'offer talks', yield: 'give in', hold: 'hold firm' };
+      CHOICES.forEach((x, v) => offer('Crises and wars', it + says[x], { k: 'crisis', id: k.id, v }));
+    }
+    for (const x of st.wars) if (x.kind === 'interstate' && [...x.a, ...x.b].includes(c)) {
+      const it = `War with ${name(w, x.a.includes(c) ? x.b[0] : x.a[0])}: `;
+      if (x.a[0] === c || x.b[0] === c) offer('Crises and wars', `${it}offer peace where the armies stand`, { k: 'war.peace', id: x.id });
+      offer('Crises and wars', it + (x.a[0] === c || x.b[0] === c ? 'give up' : 'go home'), { k: 'war.quit', id: x.id });
+    }
+    return out;
+  }
+  const here = name(w, c), towards = `Towards ${here}`;
+  for (const [v, label] of [[0.4, 'Targeted sanctions'], [1, 'Full sanctions'], [0, 'Lift our sanctions']] as const) offer(towards, label, { k: 'sanctions', o: c, v });
+  offer(towards, 'Offer a defence pact', { k: 'pact', o: c });
+  offer(towards, 'Threaten', { k: 'threaten', o: c });
+  for (const k of st.crises) if (k.level > 0 && [k.a, k.b].includes(c) && ![k.a, k.b].includes(me)) offer(towards, `Stand behind ${here} in its crisis with ${name(w, k.a === c ? k.b : k.a)}`, { k: 'crisis.back', o: c, id: k.id });
+  for (const x of st.wars) if (x.kind === 'interstate' && [...x.a, ...x.b].includes(c) && ![...x.a, ...x.b].includes(me)) offer(towards, `Join the war on the side of ${here}`, { k: 'war.join', o: c, id: x.id });
+  return out;
 }

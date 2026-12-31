@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "data": "node scripts/build-data.mjs",
+    "data:earth": "node scripts/build-earth.mjs",
     "headless": "tsx src/headless/run.ts",
     "bench": "tsx src/headless/bench.ts",
     "backtest": "tsx src/headless/backtest.ts",
@@ -19,6 +20,7 @@
     "leaders": "tsx src/headless/leadersProbe.ts",
     "trade": "tsx src/headless/tradeCheck.ts",
     "crises": "tsx src/headless/crisesProbe.ts",
+    "earth": "tsx src/headless/earthProbe.ts",
     "shocks": "tsx src/headless/shocks.ts",
     "score": "tsx src/headless/score.ts"
   },

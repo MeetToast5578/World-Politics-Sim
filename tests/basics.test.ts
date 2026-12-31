@@ -79,7 +79,7 @@ describe('invariants', () => {
     const f = sim.st.f;
     f.fertK.fill(0); f.silA1F.fill(0); f.silA2F.fill(0); f.silA1M.fill(0); f.silA2M.fill(0);
     const P0 = worldPop(sim);
-    demographyYearly(sim.st, b, sim.params); // one cohort-component step: ageing + migration only
+    demographyYearly(sim.st, b, sim.params, new Rng(1), sim.cnet); // one cohort-component step: ageing + migration only
     expect(Math.abs(worldPop(sim) / P0 - 1)).toBeLessThan(1e-12);
   });
   it('Siler life tables reproduce the life expectancy and under-5 mortality they were solved for', () => {
@@ -111,7 +111,7 @@ describe('invariants', () => {
       const interest = interestRate(p, d, before.f.debtRatio0[c]) * before.f.debt[c];
       if (f.shutOut[c] > 0) continue; // restructured this quarter
       const surprise = p.inflation.phillips * 100 * f.gap[c] + p.oil.cpiWeight * sim.st.g.oilDln * 400;
-      const expected = before.f.debt[c] * Math.exp((-surprise / 100) * 0.25) + ((f.civShare[c] * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + p.budget.offBudget) * Y + interest) * 0.25;
+      const expected = before.f.debt[c] * Math.exp((-surprise / 100) * 0.25) + (((f.civShare[c] + f.elder[c]) * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + p.budget.offBudget) * Y + interest) * 0.25;
       if (expected <= 0) continue;
       expect(f.debt[c]).toBeCloseTo(expected, 3);
       checked++;

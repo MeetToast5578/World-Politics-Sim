@@ -19,7 +19,7 @@ import type { Baseline } from '../types';
 import type { Params } from '../params';
 import { Rng } from '../rng';
 import type { WorldState, War, SimEvent } from '../state';
-import { cohortIndex, AGES, totalPop, defenders } from '../state';
+import { alive, cohortIndex, AGES, heir, totalPop, defenders } from '../state';
 import { parseDate } from '../calendar';
 import { aggregate, gdpPppPc } from './demography';
 import { youthShare } from './politics';
@@ -28,6 +28,7 @@ import { pairOf, type PairNet } from './diplomacy';
 import { seizePower } from './parties';
 import { exclusion, rebelGroup } from './ethnic';
 import { newLeader } from './leaders';
+import { labour } from './economy';
 import { flee, movePeople } from './refugees';
 
 const MONTH = 1 / 12;
@@ -70,8 +71,26 @@ export function buildConflictNet(b: Baseline): ConflictNet {
   return { dist, contig, nbrs, nuclear, sealed, provNb: b.provinces.map((p) => p.nb), provW: Float64Array.from(b.provinces.map((p) => p.pop)), provC: b.provinces.map((p) => p.centroid) };
 }
 
-/** Military capital, with a floor of 1% of GDP accumulated (SIPRI has no figure for some states at war, e.g. Syria). */
-export const effMil = (st: WorldState, p: Params, c: number) => Math.max(st.f.milCap[c], (0.01 * st.f.gdp[c]) / p.milDepreciation);
+/** Land borders as they are now: those of the start, of whoever holds the land since, and those of provinces that changed hands. */
+export function refreshBorders(st: WorldState, b: Baseline, net: ConflictNet): void {
+  const n = st.n, fresh = buildConflictNet(b), join = (i: number, j: number) => { if (i >= 0 && j >= 0 && i !== j) net.contig[i * n + j] = net.contig[j * n + i] = 1; };
+  net.contig.fill(0); net.dist.set(fresh.dist); net.nuclear.set(fresh.nuclear);
+  const now = Array.from({ length: n }, (_, c) => heir(st, c));
+  now.forEach((h, c) => { if (h !== c) { net.nuclear[h] = Math.max(net.nuclear[h], fresh.nuclear[c]); net.nuclear[c] = 0; } });
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    if (fresh.contig[i * n + j]) join(now[i], now[j]);
+    if (now[i] !== i || now[j] !== j) { const k = now[i] * n + now[j]; if (now[i] !== now[j]) net.dist[k] = Math.min(net.dist[k], fresh.dist[i * n + j]); }
+  }
+  const own = st.provinceOwner, first = firstOwners(b);
+  own.forEach((c, i) => { if (c !== first[i]) for (const j of net.provNb[i]) join(c, own[j]); });
+  net.nbrs = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => j).filter((j) => net.contig[i * n + j]));
+}
+const firstOwners = (b: Baseline) => { const idx = new Map(b.countries.map((c, k) => [c.id, k])), of = new Map(b.regions.map((r) => [r.id, r.owner ? idx.get(r.owner) ?? -1 : -1])); return b.provinces.map((x) => of.get(x.region) ?? -1); };
+
+/** Fighting power: arms (military capital, with a floor of 1% of GDP accumulated: SIPRI has no figure for some states at war, e.g.
+ *  Syria) and the men to use them. Money buys no army where the young are gone. */
+export const effMil = (st: WorldState, p: Params, c: number) =>
+  Math.max(st.f.milCap[c], (0.01 * st.f.gdp[c]) / p.milDepreciation) ** (1 - p.conflict.fight.men) * (st.f.men[c] * st.g.milPerMan) ** p.conflict.fight.men;
 export const reach = (net: ConflictNet, p: Params, n: number, c: number, loc: number) =>
   c === loc || net.contig[c * n + loc] ? 1 : 1 / (1 + net.dist[c * n + loc] / p.conflict.fight.reachKm);
 
@@ -131,6 +150,7 @@ export function solveOffset(rate: (c: number) => number, target: number): number
 
 export function initConflict(st: WorldState, b: Baseline, p: Params, net: ConflictNet): void {
   const f = st.f, idx = new Map(b.countries.map((c, k) => [c.id, k])), C = b.meta.conflict;
+  st.g.milPerMan = f.milCap.reduce((s, x) => s + x, 0) / f.men.reduce((s, x) => s + x, 0);
   for (const a of C.active) {
     const loc = idx.get(a.loc);
     if (loc === undefined) continue;
@@ -167,7 +187,7 @@ export function initConflict(st: WorldState, b: Baseline, p: Params, net: Confli
   // onset constant: the expected world rate at t0 equals the UCDP rate
   const zc: number[] = [];
   for (let c = 0; c < st.n; c++) if (!inCivilWar(st, c) && totalPop(st, c) >= p.conflict.civil.minPop) zc.push(civilZ(st, p, net, c));
-  st.g.offCivil = solveOffset((c) => zc.reduce((s, x) => s + p.conflict.civil.max * logistic(x + c), 0), C.civil.onsetsPerYear);
+  st.g.offCivil = solveOffset((c) => zc.reduce((s, x) => s + p.conflict.civil.max * logistic(x + c), 0), p.conflict.civil.steady * C.civil.onsetsPerYear);
 }
 
 /** warLoad = ln(1 + battle deaths per person-year on the territory / 1e-4). */
@@ -201,7 +221,7 @@ function kill(st: WorldState, c: number, n: number, combatants: boolean): void {
 
 // provinces per owner, rebuilt lazily whenever ownership may have changed (annexation, independence, load)
 let ownedCache: { of: Int16Array; key: string; lists: number[][] } | null = null;
-function provincesOf(st: WorldState, c: number): number[] {
+export function provincesOf(st: WorldState, c: number): number[] {
   const own = st.provinceOwner, key = `${st.n}:${st.day}:${st.events.length}`;
   if (!ownedCache || ownedCache.of !== own || ownedCache.key !== key) {
     const lists: number[][] = Array.from({ length: st.n }, () => []);
@@ -278,11 +298,16 @@ function rebelSeed(st: WorldState, net: ConflictNet, w: War, held: Set<number>):
 }
 
 /** Territory changes hands: a share of the population, capital and output moves from `from` to `to`.
- *  Public debt stays with the state that owed it. Returns the number of people moved. */
-export function transferTerritory(st: WorldState, from: number, to: number, share: number): number {
-  const f = st.f;
+ *  Public debt stays with the state that owed it. Productivity becomes the average of old and new land, so that output is the
+ *  sum of both. Returns the number of people moved. */
+export function transferTerritory(st: WorldState, p: Params, from: number, to: number, share: number): number {
+  const f = st.f, a = p.alpha, L = labour(st, to), gain = share * labour(st, from), YA = (c: number, k: number, l: number) => f.A[c] * k ** a * l ** (1 - a);
+  if (f.K[to] > 0 && L > 0) {
+    const both = YA(to, f.K[to], L) + YA(from, share * f.K[from], gain), was = f.A[to];
+    f.A[to] = both / ((f.K[to] + share * f.K[from]) ** a * (L + gain) ** (1 - a)); f.trend[to] += Math.log(f.A[to] / was);
+  }
   const moved = movePeople(st, from, to, share * totalPop(st, from));
-  for (const k of ['K', 'gdp', 'gdpPrevQ', 'gdpPrevY'] as const) { const m = f[k][from] * share; f[k][from] -= m; f[k][to] += m; }
+  for (const k of ['K', 'gdp', 'gdpPrevQ', 'gdpPrevY', 'foodCap', 'foodPot', 'workPrev', 'peoplePrev', 'pop0', 'popPeak'] as const) { const m = f[k][from] * share; f[k][from] -= m; f[k][to] += m; }
   aggregate(st, from); aggregate(st, to);
   religionIndices(st, from); religionIndices(st, to);
   return moved;
@@ -328,7 +353,10 @@ function changeGovernment(st: WorldState, p: Params, c: number) {
  *  structures a new country must be added to). */
 export interface SecessionRequest { parent: number; provinces: number[]; share: number; u: number; territory: string | null; group: number }
 
-function endWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, w: War, u: number, out: SecessionRequest[], uSec = 1, forceCeasefire = false): void {
+/** A country that stops existing (carried out by systems/states.ts). */
+export interface EndRequest { end: number; to: number; how: 'conquest' | 'union' | 'empty' }
+
+function endWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, w: War, u: number, out: (SecessionRequest | EndRequest)[], uSec = 1, forceCeasefire = false): void {
   const f = st.f, x = { score: w.score, deaths: w.deaths, years: (st.day - w.start) / 365.25, occ: w.occ, id: w.id, group: w.group ?? -1 };
   const loser = w.loc, att = w.a[0], O = p.conflict.outcome;
   if (w.kind === 'civil') {
@@ -364,16 +392,20 @@ function endWar(st: WorldState, p: Params, net: ConflictNet, pn: PairNet, w: War
     if (!ceasefire && w.score > 0) emit(st, { k: 'war_won', c: att, o: loser, v: w.deaths, x });
     else if (!ceasefire) emit(st, { k: 'war_won', c: loser, o: att, v: w.deaths, x });
     else emit(st, { k: 'ceasefire', c: att, o: loser, v: w.deaths, x });
+    // a country overrun as a whole: swallowed, or given a new government. Its neighbour does the first, a distant power the second
+    const whole = w.held.length > 0 && w.held.length === provincesOf(st, loser).length, taken = !ceasefire && w.score > 0 && (whole || w.occ >= O.overrun);
+    const swallowed = taken && u < (net.contig[att * st.n + loser] ? O.swallow : 0);
+    if (swallowed) out.push({ end: loser, to: att, how: 'conquest' });
     // the attacker keeps what it holds unless it lost; a victorious attacker fighting over government imposes one
-    if (w.held.length && w.occ >= 0.05 && (ceasefire || w.score > 0) && w.goal === 'territory') { // small gains are handed back in the settlement
+    if (!taken && !whole && w.held.length && w.occ >= 0.05 && (ceasefire || w.score > 0) && w.goal === 'territory') { // small gains are handed back in the settlement
       const share = heldShare(st, net, w), provinces = w.held.length;
       for (const i of w.held) st.provinceOwner[i] = att;
-      const moved = transferTerritory(st, loser, att, share);
+      const moved = transferTerritory(st, p, loser, att, share);
       emit(st, { k: 'territory_annexed', c: att, o: loser, v: moved, x: { ...x, share, provinces } });
       const q = pairOf(pn, st.n, att, loser); // the land is taken, not forgotten
       if (q >= 0) st.pair.claim[q] = Math.max(st.pair.claim[q], p.diplomacy.disputes.lost);
     }
-    if (!ceasefire && w.score > 0 && w.goal === 'government') {
+    if (!swallowed && !ceasefire && w.score > 0 && (taken || w.goal === 'government')) {
       emit(st, { k: 'regime_imposed', c: att, o: loser, x });
       changeGovernment(st, p, loser);
       f.demo[loser] = (f.demo[loser] + f.demo[att]) / 2;
@@ -393,8 +425,8 @@ function nuclearStrike(st: WorldState, p: Params, user: number, target: number, 
   emit(st, { k: 'nuclear_strike', c: user, o: target, v: dead, x: { score: w.score, occ: w.occ } });
 }
 
-export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: ConflictNet, pn: PairNet): SecessionRequest[] {
-  const secessions: SecessionRequest[] = [];
+export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: ConflictNet, pn: PairNet): (SecessionRequest | EndRequest)[] {
+  const secessions: (SecessionRequest | EndRequest)[] = [];
   const f = st.f, P = p.conflict, n = st.n, M = P.mobilise;
   const belligerent = new Uint8Array(n), home = new Uint8Array(n), warBudget = new Float64Array(n);
   for (const w of st.wars.slice()) {
@@ -402,15 +434,20 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
     const u1 = rng.normal(), u2 = rng.normal(), uEnd = rng.next(), uOut = rng.next(), uNuc = rng.next(), uRet = rng.next(), uSec = rng.next();
     const [A, B] = strength(st, p, net, pn, w);
     const bal = A + B > 0 ? (A - B) / (A + B) : 0;
-    w.score = clamp(w.score + P.fight.kappa * bal * MONTH + P.fight.noise * Math.sqrt(MONTH) * u1, -1, 1);
+    // a side many times stronger overruns the other within months (Kuwait 1990, Iraq 2003)
+    const rout = w.kind === 'interstate' ? P.fight.rout * Math.max(0, Math.abs(bal) - 0.7) / 0.3 : 0;
+    w.score = clamp(w.score + P.fight.kappa * (1 + rout) * bal * MONTH + P.fight.noise * Math.sqrt(MONTH) * u1, -1, 1);
     w.lvl = P.deaths.lvlRho * w.lvl + P.deaths.lvlSd * u2;
+    // no war burns at the same heat for decades: its intensity wanders around what is usual, as widely as wars differ
+    const [usual, sd] = w.kind === 'civil' ? [P.deaths.civilMedian, P.deaths.civilSd] : [P.deaths.interMedian, P.deaths.interSd], back = MONTH / P.deaths.sevYears;
+    w.sev += (Math.log(usual) - w.sev) * back + sd * Math.sqrt(2 * back) * u2;
     const wasMinor = w.peak < 1000;
     // at most maxDeathShare of the population a year (Syria's worst years ≈ 0.35%, Ukraine 2023 ≈ 0.2%)
     w.rate = Math.min(Math.exp(w.sev + w.lvl), P.damage.maxDeathShare * totalPop(st, w.loc)); w.peak = Math.max(w.peak, w.rate);
     if (w.kind === 'civil' && wasMinor && w.peak >= 1000) emit(st, { k: 'civil_war_escalated', c: w.loc, v: w.rate });
     const md = w.rate * MONTH;
     w.deaths += md;
-    if (w.kind === 'interstate') { w.occ = clamp(w.occ + P.fight.occSpeed * w.score * MONTH, 0, P.fight.maxOccupation); updateHeld(st, net, w); }
+    if (w.kind === 'interstate') { w.occ = clamp(w.occ + P.fight.occSpeed * (1 + 2 * rout) * w.score * MONTH, 0, Math.max(w.occ, bal > 0.6 ? 1 : P.fight.maxOccupation)); updateHeld(st, net, w); }
     else {
       // rebel-held territory: grows with the rebels' fortunes and the war's intensity, relaxes over ~6 months
       // insurgencies below civil-war scale hold no territory; separatists hold at most their region (maxSeparatist)
@@ -443,7 +480,9 @@ export function conflictMonthly(st: WorldState, p: Params, rng: Rng, net: Confli
       continue;
     }
     const t = (st.day - w.start) / 365.25, D = P.duration;
-    const h = (w.kind === 'civil' ? D.civilAlpha / (D.civilTau + t) : D.interAlpha / (D.interTau + t)) * (1 + D.decisive * w.score * w.score);
+    const h = (w.kind === 'civil' ? D.civilAlpha / (D.civilTau + t) : D.interAlpha / (D.interTau + t)) * (1 + D.decisive * w.score * w.score)
+      // nobody fights for ever: people tire, and men of fighting age run out; a country overrun has lost
+      + D.weary * Math.min(1, t / 10) + D.bled * w.deaths / Math.max(1, Math.min(f.men[w.a[0]], f.men[w.loc])) + (w.kind === 'interstate' && w.occ > P.outcome.overrun ? 12 : 0);
     if (uEnd < 1 - Math.exp(-h * MONTH)) endWar(st, p, net, pn, w, uOut, secessions, uSec);
   }
   for (let c = 0; c < n; c++) if (home[c] || belligerent[c]) aggregate(st, c);

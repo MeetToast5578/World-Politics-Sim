@@ -3,12 +3,14 @@
 import type { Baseline } from '../engine/types';
 import { Simulation } from '../engine/sim';
 import { saveWorld, loadWorld } from '../engine/save';
-import { FIELDS, HIST_FIELDS, AGES, cohortIndex, totalPop } from '../engine/state';
+import { offers } from '../engine/actions';
+import { alive, FIELDS, HIST_FIELDS, AGES, cohortIndex, totalPop } from '../engine/state';
 import { addMonths } from '../engine/calendar';
 import { coupHazard } from '../engine/systems/politics';
 import { pairOf, trustDrivers, treatyLabel, allyFlags } from '../engine/systems/diplomacy';
 import { warChance } from '../engine/systems/crises';
 import { budgetPlan } from '../engine/systems/budget';
+import { harvested, needed } from '../engine/systems/earth';
 import { worldGdp } from '../engine/systems/trade';
 import type { ToWorker, Frame, FromWorker } from './protocol';
 
@@ -21,7 +23,7 @@ let sentEvents = 0;
 let resetEvents = true;
 let carry = 0; // fractional days not yet simulated
 let msPerSimYear = 0;
-let lastOwners = '', ownerVersion = 0, sentExtra = -1;
+let lastOwners = '', ownerVersion = 0, sentExtra = -1, sentGroups = -1;
 const TICK_MS = 50;
 
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
@@ -50,7 +52,7 @@ function diplomacyDetail(c: number) {
 function metrics(): Record<string, number[]> {
   const st = sim.st, { f, n, history } = st;
   const out: Record<string, number[]> = { pop: [], gdp: [], gdpPc: [], growth: [], tfr: [], lifeExp: [], old: [], debt: [], mil: [], milexShare: [], effectiveness: [], voice: [], unemp: [], inflation: [], trade: [], agri: [], oilExp: [],
-    demo: [], regime: [], approval: [], unrest: [], coupRisk: [], relPolar: [], nonrel: [], majorRel: [], relSel: [], sanctionLoad: [], bloc: [], war: [], tradeBloc: [], ideology: [], school: [], eys: [], learn: [], excluded: [], poverty: [], gini: [] };
+    demo: [], regime: [], approval: [], unrest: [], coupRisk: [], relPolar: [], nonrel: [], majorRel: [], relSel: [], sanctionLoad: [], bloc: [], war: [], tradeBloc: [], ideology: [], school: [], eys: [], learn: [], excluded: [], poverty: [], gini: [], hunger: [], harvest: [], ownFood: [] };
   // trade bloc: first full membership among EU, ASEAN, Mercosur, ECOWAS, AU (index into st.orgIds); −2 suspended; −1 none
   const blocOrder = ['EU', 'ASEAN', 'MERCOSUR', 'ECOWAS', 'AU'].map((id) => st.orgIds.indexOf(id)).filter((o) => o >= 0);
   // war status: 3 fighting another country, 2 civil war (1,000+ battle deaths a year), 1 smaller armed conflict, 0 peace
@@ -71,6 +73,7 @@ function metrics(): Record<string, number[]> {
     out.tfr.push(f.tfr[c]);
     out.lifeExp.push(f.lifeExp[c]);
     out.excluded.push(st.groups.some((g) => g.c === c) ? st.groups.reduce((s, g) => s + (g.c === c && g.status <= 1 ? g.size : 0), 0) : NaN);
+    out.hunger.push(f.hunger[c]); out.harvest.push(f.harvest[c]); out.ownFood.push(needed(st, c) > 0 ? harvested(st, c) / needed(st, c) : NaN);
     out.poverty.push(f.poverty[c]); out.gini.push(f.gini[c]);
     out.school.push(f.eduYears[c]); out.eys.push(f.eduExp[c]); out.learn.push(f.learn[c]);
     out.old.push(f.p2[c] / P);
@@ -117,18 +120,21 @@ function frame(): Frame {
   const H = st.history.years.length, popSeries: number[] = [], gdpSeries: number[] = [];
   for (let y = 0; y < H; y++) {
     let p = 0, g = 0;
-    for (let c = 0; c < st.n; c++) { p += st.history.data.pop[y * st.n + c]; g += st.history.data.gdp[y * st.n + c]; }
+    for (let c = 0; c < st.n; c++) { p += st.history.data.pop[y * st.n + c] || 0; g += st.history.data.gdp[y * st.n + c] || 0; /* NaN: it did not exist */ }
     popSeries.push(p); gdpSeries.push(g);
   }
   const newEvents = resetEvents ? st.events.slice() : st.events.slice(sentEvents);
   const fr: Frame = {
     type: 'frame', day: st.day, startDay: st.startDay, seed: st.seed, playing, branches: st.branches, metrics: m,
     world: { pop, gdp, old: old / pop, oil: Math.exp(st.g.oilLn), events: st.events.length, years: st.history.years, popSeries, gdpSeries },
+    planet: { warming: st.g.warming, sea: st.g.sea, emitted: st.g.emitted, enso: st.g.enso, foodPrice: Math.exp(st.g.foodPrice), foodDays: st.g.foodStock * 365, hungry: m.pop.reduce((s, P, c) => s + (st.f.hunger[c] > 0 ? P * st.f.hunger[c] : 0), 0) },
+    player: st.g.player, into: m.pop.map((_, c) => st.f.into[c] - 1),
     blocLabels: largestBlocs().labels,
     wars: st.wars.map((w) => ({ id: w.id, kind: w.kind, a: w.a, b: w.b, loc: w.loc, start: w.start, goal: w.goal, name: w.name, deaths: w.deaths, rate: w.rate, score: w.score, occ: w.occ, held: w.held })),
     crises: st.crises.filter((k) => k.level > 0).map((k) => ({ id: k.id, a: k.a, b: k.b, level: k.level, start: k.start, over: k.over, back: k.back, danger: warChance(st, sim.params, sim.cnet, sim.pairs, k)[k.level - 1] })),
     ...owners(),
     extraCountries: (() => { const k = sim.baseline.countries.length - baseline.countries.length; if (k === sentExtra && !resetEvents) return null; sentExtra = k; return sim.baseline.countries.slice(baseline.countries.length); })(),
+    groupNames: (() => { if (st.groups.length === sentGroups && !resetEvents) return null; sentGroups = st.groups.length; return st.groups.map((g) => g.name); })(),
     newEvents, resetEvents, detail: null, perf: { msPerSimYear },
   };
   sentEvents = st.events.length;
@@ -139,7 +145,7 @@ function frame(): Frame {
     for (const k of HIST_FIELDS) series[k] = Array.from({ length: H }, (_, y) => st.history.data[k][y * st.n + c]);
     const cohort = (sex: number) => Array.from(st.cohorts.subarray(cohortIndex(c, sex), cohortIndex(c, sex) + AGES));
     fr.detail = { c, day: st.day, fields: Object.fromEntries(FIELDS.map((k) => [k, st.f[k][c]])), history: { years: st.history.years, series }, pyramid: { f: cohort(0), m: cohort(1) },
-      religion: Array.from(st.religion.subarray(c * st.nRel, (c + 1) * st.nRel)), diplomacy: diplomacyDetail(c), budget: budgetPlan(st, sim.params, c),
+      religion: Array.from(st.religion.subarray(c * st.nRel, (c + 1) * st.nRel)), diplomacy: diplomacyDetail(c), budget: budgetPlan(st, sim.params, c), offers: offers(sim, c),
       orgs: Array.from(st.orgMember.subarray(c * st.nOrg, (c + 1) * st.nOrg)),
       refugees: { from: refugeesOf('o', 'h', c), living: refugeesOf('h', 'o', c) },
       groups: st.groups.flatMap((g, i) => (g.c === c ? [{ i, name: g.name, size: g.size, status: g.status, aut: g.aut }] : [])).sort((a, z) => z.size - a.size) };
@@ -196,6 +202,7 @@ self.onmessage = async (ev: MessageEvent<ToWorker>) => {
       }
       case 'rewind': playing = false; sim.rewindTo(m.day); resetEvents = true; break;
       case 'branch': sim.branch(m.seed); break;
+      case 'order': { const no = sim.order(m.action); if (no) post({ type: 'error', message: no }); break; }
       case 'save': post({ type: 'saved', json: saveWorld(sim) }); return;
       case 'load': playing = false; sim = loadWorld(baseline, m.json); resetEvents = true; break;
     }

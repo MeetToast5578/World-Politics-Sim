@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Baseline, Obs } from '../engine/types';
 import type { CountryDetail } from '../worker/protocol';
-import type { SimEvent } from '../engine/state';
+import type { Action, SimEvent } from '../engine/state';
 import { civilFromDays, formatDate } from '../engine/calendar';
 import { LineChart } from './LineChart';
 import { Pyramid } from './Pyramid';
@@ -30,6 +30,8 @@ interface Props {
   startDay: number;
   onSelect: (c: number) => void;
   onClose: () => void;
+  player: number;
+  onOrder: (a: Action) => void;
 }
 
 const GROUP_STATUS = ['discriminated against', 'shut out of power', 'shares power', 'senior partner in power', 'holds power'];
@@ -52,7 +54,7 @@ function Src({ o, b }: { o?: Obs; b: Baseline }) {
   return <span className={`src ${o.s === 'IMPUTED' ? 'imputed' : ''}`} title={`${s?.name ?? o.s} (${s?.license ?? ''})`}>{o.s === 'IMPUTED' ? 'estimated' : o.s} {o.y}</span>;
 }
 
-export function CountryPanel({ baseline: b, detail, events, name, weight, ctx, coupRisk, wars: allWars, crises: allCrises, startDay, onSelect, onClose }: Props) {
+export function CountryPanel({ baseline: b, detail, events, name, weight, ctx, coupRisk, wars: allWars, crises: allCrises, startDay, onSelect, onClose, player, onOrder }: Props) {
   const [tab, setTab] = useState<Tab>('Overview');
   const bc = b.countries[detail.c], f = detail.fields, bf = bc.fields, h = detail.history.series, years = detail.history.years;
   const P = f.p0 + f.p1 + f.p2, gdpPc = f.gdp / P;
@@ -76,6 +78,8 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, ctx, c
         </div>
         <button className="close" onClick={onClose} aria-label="Back to the world view">✕</button>
       </header>
+
+      <Orders detail={detail} name={name} player={player} onOrder={onOrder} />
 
       <div className="tabs" role="tablist" aria-label="Country details">
         {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
@@ -111,6 +115,11 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, ctx, c
           {detail.refugees.from.length + detail.refugees.living.length > 0 && (
             <p className="plain">{refugeePhrase('refugees from here live abroad, most of them in', detail.refugees.from, name)} {refugeePhrase('refugees live here, most of them from', detail.refugees.living, name)}</p>
           )}
+          <h3>Food</h3>
+          <div className="stats">
+            <Stat label="Hunger" value={f.hunger < 0.005 ? 'none' : fmtPct(f.hunger)} note={f.hunger > 0.12 ? 'famine: people miss this much of a bare diet' : 'of a bare diet missing'} tone={f.hunger > 0.12 ? 'bad' : f.hunger > 0.03 ? 'warn' : 'good'} />
+            <Stat label="Last harvest" value={fmtPct(f.harvest)} note="of a normal year" tone={f.harvest < 0.8 ? 'bad' : f.harvest < 0.93 ? 'warn' : undefined} />
+          </div>
           <Pyramid f={detail.pyramid.f} m={detail.pyramid.m} />
           <h3>Education</h3>
           <div className="stats">
@@ -217,6 +226,25 @@ export function CountryPanel({ baseline: b, detail, events, name, weight, ctx, c
 
       {tab === 'Data' && <DataTab b={b} detail={detail} />}
     </div>
+  );
+}
+
+/** Take charge of the country, or give orders: at home on its own page, towards others on theirs. */
+function Orders({ detail, name, player, onOrder }: { detail: CountryDetail; name: (c: number) => string; player: number; onOrder: (a: Action) => void }) {
+  const mine = player === detail.c, groups = [...new Set(detail.offers.map((o) => o.group))];
+  return (
+    <section className="orders" aria-label="Orders">
+      {mine ? <p><b>You govern {name(detail.c)}.</b> <button onClick={() => onOrder({ k: 'play', c: detail.c, v: 0 })}>Step down</button></p>
+        : <button onClick={() => onOrder({ k: 'play', c: detail.c, v: 1 })}>{player >= 0 ? `Govern ${name(detail.c)} instead of ${name(player)}` : `Govern ${name(detail.c)}`}</button>}
+      {groups.map((g) => (
+        <details key={g} open={g.startsWith('Crises') || g.startsWith('Towards')}>
+          <summary>{g}</summary>
+          <ul>{detail.offers.filter((o) => o.group === g).map((o) => (
+            <li key={o.label}><button disabled={!!o.no} onClick={() => onOrder(o.action)}>{o.label}</button>{o.no && <span className="fine">{o.no}</span>}</li>
+          ))}</ul>
+        </details>
+      ))}
+    </section>
   );
 }
 

@@ -1,23 +1,28 @@
 // Chronicle: detects notable state changes and records them as events with the inputs that caused them.
 // It only observes; it never changes simulation variables. Text is rendered by the UI from (kind, values).
 import type { WorldState, SimEvent } from '../state';
-import { totalPop } from '../state';
+import { alive, totalPop } from '../state';
 
 const POP_LEVELS = [1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, 5e8, 1e9, 2e9];
 const DEBT_LEVELS = [1, 1.5, 2];
 
 function emit(st: WorldState, e: Omit<SimEvent, 'd'>) { st.events.push({ d: st.day, ...e }); }
 
+/** A recession is news when output is this far below its peak, or this far in one of the ten largest economies; small open
+ *  economies shrink a little every few years and nobody abroad notices. Presentation, not a model parameter. */
+const DEEP = 0.05, DEEP_BIG = 0.01;
+
 export function chronicleQuarterly(st: WorldState): void {
-  const { f } = st;
+  const { f, milestones: m } = st;
   for (let c = 0; c < st.n; c++) {
-    const key = `rec:${c}`;
-    if (f.negQ[c] === 2) {
-      st.milestones[key] = st.day;
-      emit(st, { k: 'recession_start', c, v: f.gdp[c] / f.gdpPrevQ[c] - 1, x: { cycle: f.cycle[c], gap: f.gap[c], unemp: f.unemp[c] } });
-    } else if (f.negQ[c] === 0 && st.milestones[key]) {
-      emit(st, { k: 'recession_end', c, v: Math.round((st.day - st.milestones[key]) / 91.31) + 1 /* quarters of contraction */, x: { unemp: f.unemp[c] } });
-      delete st.milestones[key];
+    const key = `rec:${c}`, since = `recSince:${c}`, top = `recTop:${c}`;
+    if (f.negQ[c] === 1) { m[since] = st.day; m[top] = f.gdpPrevQ[c]; }
+    if (f.negQ[c] >= 2 && !m[key] && m[top] && alive(st, c) && 1 - f.gdp[c] / m[top] > (m[`rank:${c}`] < 10 ? DEEP_BIG : DEEP)) {
+      m[key] = m[since];
+      emit(st, { k: 'recession_start', c, v: f.gdp[c] / m[top] - 1, x: { cycle: f.cycle[c], gap: f.gap[c], unemp: f.unemp[c] } });
+    } else if (f.negQ[c] === 0) {
+      if (m[key]) emit(st, { k: 'recession_end', c, v: Math.round((st.day - m[key]) / 91.31) + 1 /* quarters of contraction */, x: { unemp: f.unemp[c] } });
+      delete m[key]; delete m[since]; delete m[top];
     }
   }
 }

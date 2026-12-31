@@ -49,9 +49,9 @@ export function budgetsYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, 
 export function budgetPlan(st: WorldState, p: Params, c: number) {
   const { f } = st, debt = f.debt[c] / f.gdp[c], { goal, war } = spendingGoal(st, p, c), interest = interestRate(p, debt, f.debtRatio0[c]) * debt;
   return {
-    taxes: f.revShare[c], civil: f.civShare[c], army: f.milexShare[c], interest,
+    taxes: f.revShare[c], civil: f.civShare[c], army: f.milexShare[c], interest, elder: f.elder[c],
     /** how much the balance before interest still has to improve (> 0) to reach the one it aims for */
-    short: goal - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c]),
+    short: goal - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c] - f.elder[c]),
     forDebt: p.bohn * debt, war, shutOut: f.shutOut[c],
     /** the army budget of an average country without enemies; what danger multiplies it by; and its own habit */
     army0: f.milex0[c], typical: Math.exp(st.g.milNorm), danger: Math.exp(p.budget.perRisk * f.risk[c]), risk: f.risk[c], from: f.riskFrom[c],

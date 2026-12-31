@@ -15,7 +15,7 @@ import type { Baseline } from '../types';
 import type { Params } from '../params';
 import type { Rng } from '../rng';
 import type { WorldState, SimEvent } from '../state';
-import { totalPop } from '../state';
+import { alive, totalPop } from '../state';
 import { gdpPppPc } from './demography';
 import { pairOf, type PairNet } from './diplomacy';
 
@@ -75,7 +75,7 @@ export function organisationsYearly(st: WorldState, b: Baseline, p: Params, rng:
     let joined = 0; // enlargement is negotiated: at most one accession per organisation a year (the AU admits all)
     for (let c = 0; c < n; c++) {
       const u = rng.next(), k = c * O + o, s = st.orgMember[k];
-      if (!rule || totalPop(st, c) <= 0) continue;
+      if (!rule || !alive(st, c)) continue;
       const bc = cs[c], [lon, lat] = bc.geo.centroid, y = gdpPppPc(st, c), trust = meanTrust(st, pn, c, members[o]);
       if (s === 1) {
         // suspension

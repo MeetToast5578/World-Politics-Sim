@@ -24,6 +24,10 @@ export interface BaselineCountry {
   /** party of the head of government (head of state in presidential systems) at the end of the reference year,
    *  with its left-right position (Wikidata P1387) and model party family; null where there is none */
   rulingParty?: { name: string; family: number; pos: number; s: SourceId } | null;
+  /** what the planet does to it (scripts/build-earth.mjs): kcal per person and day needed (feed included) and grown, s.d. of
+   *  ln harvest and its change per °C of El Niño, average temperature where people live, share of people below 5 m, water used
+   *  over what falls, ha of arable land, Mt CO2 a year; guess: 1 where FAO has no food balance */
+  earth?: { need: number; grown: number; sd: number; nino: number; temp: number; low: number; water: number; arable: number; co2: number; guess: number };
   /** politically relevant ethnic groups at the reference year (EPR): population share, access to power (0 discriminated,
    *  1 powerless or self-excluded, 2 junior partner or contested, 3 senior partner, 4 dominant or monopoly), regional
    *  autonomy, homeland provinces (indices into Baseline.provinces; GeoEPR), regional = has a homeland */
@@ -60,11 +64,14 @@ export interface Curve {
  *  year (Wikidata where available, scaled to the World Bank total). nb: land-neighbouring province indices. */
 export interface BaselineProvince {
   id: string; name: string; region: string; pop: number; areaKm2: number; centroid: [number, number]; nb: number[];
+  /** expected a year: earthquakes of magnitude 6.5 and above within 100 km, hurricanes passing over */
+  quake?: number; storm?: number;
 }
 
 export interface Baseline {
   meta: {
     referenceYear: number;
+    earth?: { oni: number; food: number };
     startDate: string;
     generated: string;
     sources: Record<string, { name: string; url: string; license: string }>;
