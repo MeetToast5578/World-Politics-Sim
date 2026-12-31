@@ -66,6 +66,9 @@ export const FIELDS = [
   // kg of CO2 per dollar; grief: share of the people lately killed by disasters, hunger, disease and war (fades in years)
   'temp', 'low', 'dry', 'harvestSd', 'nino', 'harvest', 'harvestPrev', 'foodCap', 'foodPot', 'foodNeed', 'foodNeed0', 'incomeFood',
   'foodPay', 'foodBill', 'hunger', 'co2Int', 'grief',
+  // the state itself (systems/states.ts): into: who took it in (country index + 1; 0: it exists); failed: years since it stopped working
+  // (0: it works); popPeak: most people it ever had; men: men of 18 to 40
+  'into', 'failed', 'popPeak', 'men',
   // governance (static in Phase 1, WGI scale ≈ -2.5..2.5)
   'wgiVoice', 'wgiStability', 'wgiEffectiveness', 'wgiRuleOfLaw', 'wgiCorruption',
 ] as const;
@@ -80,6 +83,8 @@ export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'o
    'ethIn', 'ethEx', 'offBank', 'finCycle',
   // knowledge: ln productivity of the best and the people who find ideas, at the start; good and bad spells of invention (ln)
   'lnAf0', 'minds0', 'wave', 'instA', 'instB',
+  // states: constants of the chances to fail and to join another country; milPerMan: arms per man of fighting age in the world at the start
+  'offFail', 'offUnion', 'milPerMan', 'warming0',
   // the planet: °C above 1850-1900, sea level above the start (m), Gt CO2 a year now and at the start, how fast economies get
   // cleaner in the end (drawn per world), El Niño index this and last year, sunlight lost to eruptions (as ln harvest); world
   // food stores (share of a year's needs), ln food price and its last change; an epidemic under way (share killed), who it kills, its year
@@ -211,6 +216,11 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
 export function totalPop(st: WorldState, c: number): number {
   return st.f.p0[c] + st.f.p1[c] + st.f.p2[c];
 }
+
+/** Does the country still exist? */
+export const alive = (st: WorldState, c: number): boolean => !(st.f.into[c] > 0);
+/** The country that holds what was once c. */
+export const heir = (st: WorldState, c: number): number => { while (!alive(st, c)) c = st.f.into[c] - 1; return c; };
 
 /** Deep copy (used for snapshots and tests). */
 export function cloneState(st: WorldState): WorldState {

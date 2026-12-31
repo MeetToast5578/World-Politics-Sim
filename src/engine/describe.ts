@@ -10,7 +10,7 @@ const BUDGET_PER_RISK = DEFAULT_PARAMS.budget.perRisk;
 export interface Story { headline: string; why: string; weights: Weight[] }
 
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
-const people = (v: number) => (v >= 1e9 ? `${+(v / 1e9).toFixed(1)} billion` : `${+(v / 1e6).toFixed(1)} million`);
+const people = (v: number) => (v < 1e5 ? Math.round(v).toLocaleString('en') : v >= 1e9 ? `${+(v / 1e9).toFixed(1)} billion` : `${+(v / 1e6).toFixed(1)} million`);
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 const deaths = (v: number) => (v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v >= 1e4 ? `${Math.round(v / 1e3)},000` : v >= 1000 ? `${(Math.round(v / 100) * 100).toLocaleString('en')}` : v >= 50 ? `${Math.round(v / 10) * 10}` : 'fewer than 50');
 const years = (y: number) => (y < 1 ? `${Math.max(1, Math.round(y * 12))} month${Math.round(y * 12) === 1 ? '' : 's'}` : `${Math.round(y)} year${Math.round(y) === 1 ? '' : 's'}`);
@@ -51,7 +51,7 @@ const since = (months: number, capital = false) => `${capital ? 'A' : 'a'}fter $
 const chance = (x: Record<string, number>, c: string) => (x.told ? `${c} did this on your orders.` : `The chance of this step was ${pct(x.chance)} that month. ${c} has ${pct(x.win)} of the two sides' military strength.`);
 
 /** Names the news needs besides countries: organisations, and the real ruling party of a country (start data). */
-export interface NewsContext { org?: (o: number) => string; party?: (c: number) => string | null | undefined; group?: (g: number) => string; leader?: (c: number) => string | null | undefined; dispute?: (a: number, b: number) => string | undefined }
+export interface NewsContext { org?: (o: number) => string; party?: (c: number) => string | null | undefined; group?: (g: number) => string; leader?: (c: number) => string | null | undefined; dispute?: (a: number, b: number) => string | undefined; province?: (i: number) => string | undefined }
 
 export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: NewsContext = {}): Story {
   const org = ctx.org ?? (() => 'an international organisation');
@@ -59,16 +59,51 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
   const c = e.c >= 0 ? name(e.c) : 'World', o = e.o !== undefined && e.o >= 0 ? name(e.o) : '', x = e.x ?? {};
   const s = (headline: string, why = ''): Story => ({ headline, why: x.told && !why.includes('your orders') ? `${why} ${c} did this on your orders.`.trim() : why, weights: weights(e, c, o, name) });
   const grp = (g: number | undefined) => (g !== undefined && g >= 0 && ctx.group ? ctx.group(g) : null);
+  const place = (i: number, land: string) => { const at = ctx.province?.(i); return at && at !== land ? `${at}, ${land}` : land; };
   const rebels = grp(x.group), treaty = treatyName(x.treaty), pact = treaty && (treaty === 'NATO' ? treaty : `the ${treaty}`);
   switch (e.k) {
     case 'oil_shock':
       return s(`Oil prices ${e.v! > 0 ? 'surge' : 'collapse'} ${pct(Math.abs(e.v!))} in a year`, `The oil price index is now ${(x.price * 100).toFixed(0)} (100 at the start). Exporters gain, importers pay more.`);
+    case 'el_nino':
+      return s('A strong El Niño warms the Pacific', 'Rains fail in southern Africa, India and Australia and flood the coast of Peru. Harvests change all over the world.');
+    case 'la_nina':
+      return s('A strong La Niña cools the Pacific', 'Harvests change all over the world, the other way round from an El Niño.');
+    case 'eruption':
+      return s(`A giant volcano erupts in ${c}`, e.v! >= 7 ? 'Its ash dims the sun over the whole planet, as Tambora did in 1815. Harvests will fail everywhere for two years.' : 'Its ash cools the planet a little for two years, as Pinatubo did in 1991.');
+    case 'warming':
+      return s(`The world is now ${e.v} °C warmer than before the industrial age`, `Mankind emits ${x.emitted.toFixed(0)} billion tonnes of CO2 a year (${x.start.toFixed(0)} at the start). Hot countries lose harvests and work first.`);
+    case 'sea_level':
+      return s(`The sea has risen by ${(100 * e.v!).toFixed(0)} cm since the start`, 'Low coasts and islands lose land and buildings; rich countries hold it back with dikes.');
+    case 'food_prices':
+      return s(`Food prices jump: ${pct(e.v!)} above normal`, `${x.balance < 1 ? `The world grew ${pct(1 - x.balance, 1)} less than it eats` : 'The world has been eating into its stores'}; they are down to ${Math.round(x.stock * 365)} days.${Math.abs(x.nino) > 0.8 ? ` ${x.nino > 0 ? 'El Niño' : 'La Niña'} played a part.` : ''} Poor countries that buy their food suffer most.`);
+    case 'famine':
+      return s(`Famine in ${c}`, `People miss ${pct(x.hunger)} of the food they need to live; about ${deaths(e.v!)} died within a year. ${[x.war > 0.5 ? 'War keeps food from getting through.' : '', x.harvest < 0.9 ? `The harvest was ${pct(1 - x.harvest)} below normal.` : '', x.price > 1.2 ? `Food costs ${pct(x.price - 1)} more than normal.` : '', x.own < 0.6 ? `Its fields feed only ${pct(x.own)} of its people, and it cannot pay for the rest.` : ''].filter(Boolean).join(' ')}`);
+    case 'famine_over':
+      return s(`The famine in ${c} is over`);
+    case 'harvest_failed':
+      return s(`Harvest fails in ${c}`, `It brought in ${pct(e.v!)} less than last year.${Math.abs(x.nino) > 0.05 ? ` The Pacific's ${x.nino < 0 ? 'swing hurt' : 'swing helped'}.` : ''} Farming makes up ${pct(x.agri)} of the economy.`);
+    case 'earthquake':
+      return s(`Magnitude ${x.magnitude.toFixed(1)} earthquake strikes ${place(x.province, c)}`, `About ${deaths(e.v!)} people are dead${x.capital > 0.005 ? ` and ${pct(x.capital, 1)} of everything the country has built is destroyed` : ''}.`);
+    case 'hurricane': case 'flood':
+      return s(`${e.k === 'flood' ? 'Floods devastate' : 'A great storm devastates'} ${place(x.province, c)}`, `About ${deaths(e.v!)} people are dead; the damage comes to ${pct(x.damage, 1)} of a year's output.`);
+    case 'pandemic':
+      return s('A new disease spreads around the world', `It will kill about ${deaths(e.v!)} people, ${x.perThousand < 1 ? 'fewer than one' : `about ${x.perThousand.toFixed(0)}`} in a thousand${x.old ? ', most of them old' : ', young and old alike'}. (The Spanish flu killed about 20 in a thousand, COVID-19 about 3.)`);
+    case 'state_failed':
+      return s(`The state collapses in ${c}`, `Officials and soldiers go unpaid and nobody governs the whole country. ${[x.legit < 0.35 ? `Only ${pct(x.legit)} still saw the government as legitimate.` : '', x.war > 0.5 ? 'War had worn it out.' : '', x.hunger > 0.05 ? 'People are hungry.' : ''].filter(Boolean).join(' ')}`);
+    case 'state_restored':
+      return s(`${c} has a working government again`, `After ${years(e.v!)} without one.`);
+    case 'union':
+      return s(`${o} becomes part of ${c}`, `${people(e.v!)} people give up their own state.${x.lost > 0.15 ? ` ${o} had lost ${pct(x.lost)} of its people since its peak.` : ''}${x.income > 1.3 ? ` People in ${c} earn ${x.income.toFixed(1)} times as much.` : ''} The two had ${relation(x.trust)}.`);
+    case 'taken_in':
+      return s(`${o} is given up: its last ${Math.round(e.v!).toLocaleString('en')} people come under ${c}`, `${pct(x.lost)} of its people have gone since its peak. Too few are left to run a country.`);
+    case 'conquered':
+      return s(`${c} swallows ${o} whole`, `${o} no longer exists as a state. Its ${people(e.v!)} people live under foreign rule, and the world will not forget it.`);
     case 'inflation_high':
       return s(`Inflation tops 25% in ${c}`, `Prices are rising ${e.v!.toFixed(0)}% a year; people expected ${x.expected.toFixed(0)}%.`);
     case 'inflation_tamed':
       return s(`${c} gets inflation back under control`, `Inflation is down to ${e.v!.toFixed(1)}%.`);
     case 'recession_start':
-      return s(`${c} falls into recession`, `The economy shrank ${pct(-e.v!, 1)} last quarter, the second fall in a row. Unemployment is ${x.unemp.toFixed(1)}%.`);
+      return s(`${c} falls into recession`, `The economy has shrunk by ${pct(-e.v!, 1)} since its peak. Unemployment is ${x.unemp.toFixed(1)}%.`);
     case 'recession_end':
       return s(`${c}'s economy is growing again`, `After ${e.v} quarters of decline. Unemployment is ${x.unemp.toFixed(1)}%.`);
     case 'pop_above':
@@ -211,6 +246,7 @@ export const eventText = (e: SimEvent, name: (c: number) => string, ctx?: NewsCo
 
 /** How newsworthy an event is: 3 = world-changing, 2 = major, 1 = routine. Scaled by the countries' size in the UI. */
 export const IMPORTANCE: Record<string, number> = {
+  conquered: 3, union: 3, taken_in: 3, state_failed: 3, state_restored: 2, pandemic: 3, famine: 3, famine_over: 1, food_prices: 3, eruption: 3, warming: 3, sea_level: 2, earthquake: 2, hurricane: 2, flood: 2, harvest_failed: 1, el_nino: 2, la_nina: 1,
   oil_shock: 3, war_started: 3, war_joined: 3, war_left: 2, war_won: 3, ceasefire: 3, territory_annexed: 3, regime_imposed: 3, nuclear_strike: 3,
   rebels_won: 3, civil_war_escalated: 3, independence: 3,
   army_budget: 2, spending_cut: 1, banking_crisis: 2, banking_crisis_over: 1, leader_died: 2, leader_retired: 1, leader_handover: 1, group_included: 2, group_excluded: 2, org_joined: 2, org_left: 2, org_suspended: 2, org_readmitted: 1, coup: 3, revolution: 3, regime_overthrown: 3, sovereign_default: 3, alliance_joined: 3, alliance_left: 3, alliance_formed: 3,

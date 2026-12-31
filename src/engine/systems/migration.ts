@@ -10,7 +10,7 @@
 import type { Baseline } from '../types';
 import type { Params } from '../params';
 import type { WorldState } from '../state';
-import { AGES, cohortIndex, totalPop } from '../state';
+import { AGES, alive, cohortIndex, totalPop } from '../state';
 import { gdpPppPc } from './demography';
 import type { ConflictNet } from './conflict';
 
@@ -68,12 +68,12 @@ export function migrate(st: WorldState, p: Params, net: ConflictNet): void {
   const w = new Float64Array(n), got = new Float64Array(n), faith = new Float64Array(n * R), left = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     f.netMig[c] = 0;
-    if (!(here[c] > 0)) continue;
+    if (!alive(st, c)) continue;
     f.leaveResid[c] *= net.sealed[c] ? 1 : fade; f.drawResid[c] *= net.sealed[c] ? 1 : fade;
     w[c] = Math.exp(f.drawResid[c] + pull(st, p, c, gdpPppPc(st, c)) - 20);
   }
   for (let i = 0; i < n; i++) {
-    if (!(here[i] > 0)) continue;
+    if (!alive(st, i)) continue;
     const want = here[i] * Math.min(p.maxEmigration, usualLeaving(p, gdpPppPc(st, i)) * Math.exp(f.leaveResid[i] + push(st, p, i)));
     for (const sex of [0, 1]) { // an age group can never lose more people than it has
       const o = cohortIndex(i, sex);
@@ -88,8 +88,16 @@ export function migrate(st: WorldState, p: Params, net: ConflictNet): void {
       for (let r = 0; r < R; r++) faith[j * R + r] += m * st.religion[i * R + r];
     }
   }
+  // the Vatican is staffed, not settled: whoever leaves or dies is replaced from around it
   for (let j = 0; j < n; j++) {
-    if (!(here[j] > 0)) continue;
+    const host = net.nbrs[j][0];
+    if (f.pop0[j] >= 1000 || host === undefined || !alive(st, j)) continue;
+    const m = Math.max(0, f.pop0[j] - (here[j] - left[j])) - got[j], [to, from] = m > 0 ? [j, host] : [host, j], part = Math.min(1, Math.abs(m) / got[from]);
+    got[to] += part * got[from]; got[from] *= 1 - part;
+    for (let r = 0; r < R; r++) { faith[to * R + r] += part * faith[from * R + r]; faith[from * R + r] *= 1 - part; }
+  }
+  for (let j = 0; j < n; j++) {
+    if (!alive(st, j)) continue;
     f.netMig[j] = got[j] - left[j];
     f.arrivals[j] += (got[j] / here[j] - f.arrivals[j]) * 0.2;
     for (const sex of [0, 1]) { const o = cohortIndex(j, sex); for (let x = 0; x < AGES; x++) co[o + x] += 0.5 * got[j] * MIGRATION_PROFILE[x]; }

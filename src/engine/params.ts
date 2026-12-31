@@ -120,9 +120,10 @@ export const DEFAULT_PARAMS = {
    *  per ln of old people per worker (Maestas, Mullen & Powell 2023: 10% more over-60s cost 5.5% of income per head, two thirds of it
    *  productivity; about half of that is taken here, as the rest is contested). */
   ageing: { cost: 0.18, cut: 0.27, work: 0.25, workPer: 0.4, slower: 0.18 },
-  /** crowding: ln productivity lost per ln of more people × share of farming (land earns about a third of farm income). subsistence:
+  /** crowding: ln productivity lost per ln of more people × share of farming (land earns about a third of farm income;
+   *  denser places farm more intensively and win part of it back: Boserup 1965; size fitted to 2000-2025). subsistence:
    *  income per person (PPP) an economy does not fall below for long: the lowest ever measured is around $500-700. */
-  crowding: 0.35, subsistence: 600,
+  crowding: 0.2, subsistence: 600,
   /** Share of a country's capital per worker lost that is abandoned (Japan's 9 million empty homes, eastern Germany). Assumption. */
   stranded: 0.7,
   /** Institutions move toward what is usual at a country's income over `years`, their own peculiarity fades over residualYears; war and
@@ -130,8 +131,9 @@ export const DEFAULT_PARAMS = {
   institutions: { years: 25, residualYears: 80, war: 0.25, unrest: 1, stability: 0.8 },
   /** Max share of the log-TFP gap closed per year with perfect absorptive capacity. Conditional convergence ~2%/yr (Barro 1991). */
   catchUp: 0.02,
-  /** Absorptive capacity = logistic(slope * WGI government effectiveness). Assumption linking institutions to diffusion. */
-  absorbSlope: 1.5,
+  /** Absorptive capacity = logistic(slope * WGI government effectiveness). Assumption linking institutions to diffusion; size fitted to
+   *  growth in 2000-2025. */
+  absorbSlope: 1.2,
   /** Labour force needed to count toward the TFP frontier (excludes micro-states and resource enclaves). */
   frontierMinLabor: 2e6,
   /** Persistent country growth shocks: an AR(1) deviation of TFP growth per year (growth accelerations and collapses
@@ -234,8 +236,8 @@ export const DEFAULT_PARAMS = {
   // --- the planet (systems/earth.ts) ---
   earth: {
     /** °C above 1850-1900 caused by people in 2025 (Forster et al. 2026: 1.37). tcre: °C per 1000 Gt CO2: 0.45 for CO2 alone
-     *  (IPCC AR6) × 1.45 for methane, soot and the rest, which gives the 0.27 °C a decade measured now. */
-    warming: 1.37, tcre: 0.65,
+     *  (IPCC AR6) × 1.45 for methane, soot and the rest, which gives the 0.27 °C a decade measured now. warmed: °C a year from 2000 to 2025. */
+    warming: 1.37, warmed: 0.023, tcre: 0.65,
     /** Yearly fall of CO2 per dollar of output: now (assumption near the trend since 2010), and where it ends up, drawn per
      *  world: at 3.4% emissions stay flat with 3% growth, at 6% they fall by half in 25 years. The s.d. is an assumption. */
     decarb: { now: 0.02, mean: 0.04, sd: 0.013, years: 10 },
@@ -256,11 +258,13 @@ export const DEFAULT_PARAMS = {
      *  to FAO food balances: 4,000 in India, 7,500 in China, 10,800 in the USA). */
     bestYield: 29700, enough: 3000, most: 10800, diet: 0.18,
     /** Price of a Mcal at the start in dollars (wheat at 250 a t). pay: share of GDP a country can spend on food from abroad;
-     *  aid: food given to the poorest, share of their needs (assumptions). stock: world stores over a year's use (USDA: grain
+     *  aid: food given to the poorest, share of their needs; relief: share of what still lacks that
+     *  emergency aid brings where no war stops it (assumptions). From 2000 famines still
+     *  kill 2 to 3 million in the model; the real number is about 1 million, more if the Congo wars are counted. stock: world stores over a year's use (USDA: grain
      *  ≈ 0.3, half of it in China and not for sale). scarce: ln price per ln of emptier stores (a harvest 4% short raises prices by a third). thrift: demand elasticity 0.05
      *  and farm.price: supply elasticity 0.11 (Berry, Roberts & Schlenker 2012). farm.catchUp: share of the gap to the best
      *  closed a year; seeds: yearly gain of the best yields; wells: yearly loss where groundwater runs out (assumptions). */
-    price: 0.076, pay: 0.1, aid: 0.08, stock: 0.2, scarce: 1.8, thrift: 0.05, siege: 0.35,
+    price: 0.076, pay: 0.1, aid: 0.08, relief: 0.7, stock: 0.2, scarce: 1.8, thrift: 0.05, siege: 0.35,
     farm: { price: 0.11, catchUp: 0.02 }, seeds: 0.003, wells: 0.006,
     /** Deaths a year = famine × hunger²: a third of a bare diet missing kills 5% (Somalia 2011 in its south: about 4%). */
     famine: 0.45,
@@ -276,6 +280,25 @@ export const DEFAULT_PARAMS = {
     hazards: { wealth: 0.9, quake: { reach: 1.1, reach0: 2.6, deaths: 0.012, sd: 1.4, damage: 0.12 }, storm: { damage: 0.002, deaths: 5e-5, sd: 1.7, warmer: 0.1 }, flood: { rate: 0.03, damage: 0.0018, deaths: 3e-5, sd: 1.3, warmer: 0.25 } },
     /** Years until people get over a catastrophe. Assumption. */
     griefYears: 4,
+  },
+
+  // --- the end of states (systems/states.ts) ---
+  states: {
+    /** Failure. perYear: expected number in the first year; more follow as wars go on (Somalia 1991, Liberia, Sierra Leone, DR Congo, Haiti, Libya 2014, Yemen
+     *  2014, Sudan 2023...: a dozen in 35 years). Log-odds per unit of lost legitimacy, war load, government effectiveness (WGI), ln income,
+     *  unrest, hunger. What is lost at once: institutions (WGI points), output, army, taxes. recover: chance a year that order
+     *  returns (Somalia took 21 years, Liberia 14). breakaway: a homeland leaves (Somaliland). already: failed at the start below
+     *  this effectiveness. Signs as in the State Failure Task Force; sizes are assumptions. */
+    failed: { perYear: 0.25, legit: 4, war: 0.8, works: 1.2, income: 0.6, unrest: 3, hunger: 4, institutions: 0.7, output: 0.15, army: 0.5, taxes: 0.4, recover: 0.1, breakaway: 0.02, already: -1.65 },
+    /** Union with a bigger country. perYear: expected in the first year (Zanzibar 1964, Sikkim 1975, Vietnam 1976, Germany and Yemen 1990,
+     *  Egypt-Syria 1958: one in 12 years; a little less here, as countries that empty add to it later). Log-odds: of being one nation in two
+     *  states (KIN in states.ts), per unit of trust, shared religion, ln of how much richer the other is, 1,000 km,
+     *  an open claim, ln people lost since the peak, ln size, war. tiny: below this many people the other need not be a neighbour. */
+    union: { perYear: 0.055, kin: 4, trust: 4, alike: 1.5, richer: 1, far: 0.5, claim: 2, empty: 2.5, size: 0.35, hate: 1, tiny: 2e5 },
+    /** A country with fewer than `people` left, and less than `share` of those it had, is taken in with this chance a year. */
+    empty: { people: 3000, share: 0.4, chance: 0.1 },
+    /** Grievance of every country against a conqueror (wars and sanctions grow from it). */
+    outrage: 1,
   },
 
   // --- religion ---
@@ -430,8 +453,9 @@ export const DEFAULT_PARAMS = {
     /** Civil-conflict onset (country-year logit; Fearon & Laitin 2003, Hegre & Sambanis 2006 signs and rough sizes):
      *  population (log), income (log), electoral autocracy ("anocracy"), unrest (instability), religious polarisation,
      *  youth bulge (Urdal 2006), conflict trap (Collier et al. 2003), a neighbour at war (contagion); liberal
-     *  democracies are rarely the site of armed conflict (Hegre et al. 2001); microstates are excluded. */
-    civil: { max: 0.5, pop: 0.4, income: 0.9, anocracy: 0.6, liberal: 1.0, unrest: 3, polarisation: 0.8, youth: 4, memory: 1.5, neighbour: 0.5, minPop: 2e5,
+     *  democracies are rarely the site of armed conflict (Hegre et al. 2001); microstates are excluded. steady: the first
+     *  year's onsets as a multiple of UCDP's rate, below 1 because the countries most at risk are at war at the start and relapse later. */
+    civil: { steady: 0.7, max: 0.5, pop: 0.4, income: 0.9, anocracy: 0.6, liberal: 1.0, unrest: 3, polarisation: 0.8, youth: 4, memory: 1.5, neighbour: 0.5, minPop: 2e5,
       // ethnic exclusion (Cederman, Wimmer & Min 2010: excluded groups' onset odds ~2-3× included ones, discriminated and
       // recently downgraded groups higher still): log-odds per population share powerless / discriminated, and for a
       // group that lost power within downgradedYears; territorial: P(war over territory) with / without an excluded
@@ -446,14 +470,19 @@ export const DEFAULT_PARAMS = {
     talks: 0.25,
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians
      *  and tails by the ensemble test. */
-    duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1 },
+    duration: { civilAlpha: 0.95, civilTau: 2.5, interAlpha: 2.1, interTau: 1.0, decisive: 1,
+      /** weary: chance a year to end that a war of ten years has on top (without it one in ten never ended); bled: the same per share
+       *  of all men of 18-40 killed (assumptions) */
+      weary: 0.02, bled: 1 },
     /** Battle deaths per year: lognormal; persistent part drawn per war plus a monthly AR(1) deviation (stationary sd
      *  ≈ 0.9). UCDP BRD 1990-2023, summed per country-year for internal conflicts: median 325, 90th percentile 3,034
      *  (total ln-sd ≈ 1.74); interstate conflict-years: median 138, 90th percentile 7,927 (ln-sd ≈ 3.2). */
-    deaths: { civilMedian: 325, civilSd: 1.45, interMedian: 140, interSd: 3.0, lvlRho: 0.94, lvlSd: 0.3 },
+    deaths: { civilMedian: 325, civilSd: 1.45, interMedian: 140, interSd: 3.0, lvlRho: 0.94, lvlSd: 0.3, sevYears: 12 },
     /** Fighting: score drift from the balance of strength (κ per year) plus noise; home advantage of defenders;
      *  strength = military capital × reach (1 / (1 + distance / reachKm)); governments' strength scales with legitimacy. */
     fight: { kappa: 0.3, noise: 0.5, home: 1.5, reachKm: 2000, rebelBase: 0.6, maxOccupation: 0.5, occSpeed: 0.1,
+      /** men: weight of men of 18-40 against arms in fighting power; rout: how much faster an attacker far stronger wins (assumptions) */
+      men: 0.3, rout: 10,
       /** Rebel-held territory (share of the population) when neither side is winning, in a war of 1,000+ deaths a
        *  year; × 2/(1 + e^(3·score)) with the rebels' fortunes, × √(deaths/1,000) below that. Only conflicts that
        *  have reached civil-war scale (1,000 deaths a year) hold territory. Display and history only: no effect on
@@ -491,6 +520,10 @@ export const DEFAULT_PARAMS = {
      *  probability peace (civil; Kreutz 2010: of civil conflict terminations ≈ 16% victories, ≈ 18% peace
      *  agreements, ≈ 17% ceasefires, ≈ 46% low activity). */
     outcome: { victory: 0.75, peace: 0.35,
+      /** overrun: a country occupied to this share is conquered. swallow: chance that a neighbour then annexes it whole instead of
+       *  installing a government. Since 1945 about nine countries were overrun by another; three were annexed (South Vietnam, East
+       *  Timor, Kuwait), and only South Vietnam for good (Fazal 2007 on the norm against conquest). */
+      overrun: 0.85, swallow: 0.25,
       /** rebels who win a war over territory form their own state with this probability (otherwise self-rule);
        *  since 1990 a handful of states were born from conflict (Eritrea, East Timor, Kosovo, South Sudan), about one
        *  a decade (assumption). */

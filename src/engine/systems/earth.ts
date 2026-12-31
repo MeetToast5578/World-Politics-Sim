@@ -72,7 +72,7 @@ export function initEarth(st: WorldState, b: Baseline, p: Params, rng: Rng): voi
   const w = world(st);
   st.g.foodScale = w.grown / w.need; // rounding of the food balances
   st.g.foodStock = E.stock;
-  st.g.warming = E.warming; st.g.enso = b.meta.earth!.oni; st.g.ensoPrev = 0;
+  st.g.warming = st.g.warming0 = E.warming - E.warmed * (2025 - b.meta.referenceYear); st.g.enso = b.meta.earth!.oni; st.g.ensoPrev = 0;
   st.g.emitted0 = st.g.emitted = emissions(st);
   st.g.decarb = clamp(E.decarb.mean + E.decarb.sd * rng.normal(), 0.01, 0.08);
 }
@@ -113,7 +113,7 @@ export function earthYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, pr
     g.dim += huge ? E.volcano.hugeHarvest : E.volcano.bigHarvest;
     if (c >= 0) { cull(st, c, Math.min(0.02, ((huge ? 8e4 : 3e3) * (3000 / Math.max(1000, income[c])) ** 0.5) / totalPop(st, c)), 1); emit(st, { k: 'eruption', c, v: huge ? 7 : 6, x: { province: at } }); }
   }
-  const areas = new Map<string, number>(), hot = g.warming - E.warming;
+  const areas = new Map<string, number>(), hot = g.warming - g.warming0;
   const spread = 1 + E.wilder * hot;
   for (const bc of b.countries) if (!areas.has(bc.wbRegion)) areas.set(bc.wbRegion, rng.normal());
   for (let c = 0; c < n; c++) {
@@ -170,7 +170,9 @@ function food(st: WorldState, p: Params, income: Float64Array): void {
     const reach = Math.exp(-E.siege * Math.max(0, f.warLoad[c] - f.warLoad0[c])); // food does not get through a war
     const buys = Math.min(lack, ((f.foodPay[c] * f.gdp[c] * reach) / price + E.aid * need * clamp(1.5 - income[c] / 4000, 0, 1) * reach) * (1 - Math.min(0.9, short * 5)));
     f.foodBill[c] = ((own - need * eaten) * price) / f.gdp[c]; // > 0: it sells
-    const hunger = clamp(1 - (own + buys) / bare, 0, 0.8), was = f.hunger[c];
+    // relief ships sail when people starve; today they fail where fighters stop them (de Waal 2018) or the world itself has nothing
+    const relief = E.relief * Math.max(0, bare - own - buys) * reach * reach * (1 - Math.min(1, short * 5));
+    const hunger = clamp(1 - (own + buys + relief) / bare, 0, 0.8), was = f.hunger[c];
     f.hunger[c] = hunger;
     const dead = cull(st, c, Math.min(0.15, E.famine * hunger * hunger), 3);
     const lvl = `famine:${c}`;
@@ -193,7 +195,7 @@ function pickProvince(b: Baseline, u: number): number {
 
 /** Earthquakes where they happen; hurricanes and floods where they strike. Every province draws the same numbers every year. */
 function hazards(st: WorldState, b: Baseline, p: Params, rng: Rng, income: Float64Array, provinces: (c: number) => number[]): void {
-  const f = st.f, H = p.earth.hazards, n = st.n, hot = st.g.warming - p.earth.warming;
+  const f = st.f, H = p.earth.hazards, n = st.n, hot = st.g.warming - st.g.warming0;
   const share = new Float64Array(b.provinces.length);
   for (let c = 0; c < n; c++) { const own = provinces(c); let W = 0; for (const i of own) W += b.provinces[i].pop; for (const i of own) share[i] = W > 0 ? b.provinces[i].pop / W : 1 / own.length; }
   const frail = (c: number) => (Math.max(500, income[c]) / 3000) ** -H.wealth;

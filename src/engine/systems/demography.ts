@@ -206,6 +206,9 @@ export function aggregate(st: WorldState, c: number): void {
     for (let x = 15; x < 65; x++) p1 += cohorts[base + x];
     for (let x = 65; x < AGES; x++) p2 += cohorts[base + x];
   }
+  let men = 0;
+  for (let x = 18; x <= 40; x++) men += cohorts[cohortIndex(c, MALE) + x];
+  f.men[c] = men;
   f.p0[c] = p0; f.p1[c] = p1; f.p2[c] = p2;
   f.lifeExp[c] = (f.e0F[c] + f.e0M[c]) / 2;
 }
