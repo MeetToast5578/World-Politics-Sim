@@ -116,7 +116,7 @@ src/worker/              Web Worker that owns the simulation and streams frames 
 src/ui/                  React observer interface (canvas map, panels, news feed)
 src/headless/            CLI runner and benchmark
 tests/                   invariants, accounting and reproducibility tests
-docs/                    design document and data sources
+docs/                    design document, data sources, and HANDOFF.md: where things stand and what is wrong
 ```
 
 ## Principles enforced in code
