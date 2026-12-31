@@ -63,7 +63,7 @@ export const DEFAULT_PARAMS = {
    *  year of adult schooling gained (assumption, partial effect beyond income; Lutz & KC 2011 find strong effects of
    *  female education). democracy: change of the long-run democracy level per year gained (Barro 1999; assumption).
    *  civil: change of civil-war log-odds per year of schooling above 8 (Thyne 2006; assumption). */
-  education: { driftYears: 20, returnPerYear: 0.08, replacement: 1.3, pipelineYears: 15, attainment: 0.85, learningYears: 20, warLoss: 0.08, fertility: 0.05, democracy: 0.02, civil: 0.08 },
+  education: { driftYears: 20, returnPerYear: 0.08, replacement: 1.3, pipelineYears: 15, attainment: 0.85, learningYears: 20, warLoss: 0.08, fertility: 0.05, civil: 0.08 },
 
   /** Ethnic groups (systems/ethnic.ts). Base rates of inclusion and exclusion come from EPR (data build). democracy*:
    *  log hazard change per unit of the democracy index (assumption: inclusion is far more common in democracies,
@@ -333,11 +333,17 @@ export const DEFAULT_PARAMS = {
     instabilityCost: 0.02, // annual output loss per unit of unrest above baseline (Aisen & Veiga 2013 order of magnitude)
     ideologyFiscal: 0.1,   // revenue/GDP moves ±10% of baseline with governing orientation (partisan theory; assumption)
     policyYears: 4,
-    diffusion: 0.03,       // per year, pull of democracy toward partners' average (Gleditsch & Ward 2006; assumption)
+    diffusion: 0.013,      // per year, pull of democracy toward partners' average (V-Dem 1950-2024, year effects taken out: 0.010-0.015)
     demoNoise: 0.005,      // yearly s.d. of democracy drift (median |change| ≈ 0.004 in V-Dem 2001-2023)
-    /** Episodes: probability per year and s.d. of a jump in the democracy index, plus a push in the direction of
-     *  legitimacy change. Set so ~10% of country-years change by more than 0.034 (V-Dem 2001-2023 90th percentile). */
-    episode: { perYear: 0.18, size: 0.06, legitimacy: 0.1 },
+    /** The world's tide: s.d. (index points a year) and persistence of a spread or retreat of democracy that all share. V-Dem 1950-2025: the
+     *  world average moves by 0.009 a year (s.d.), 0.045 a decade, and half a movement is left after five years. */
+    tide: { sd: 0.006, years: 6 },
+    /** Below 1 minus this a regime moves freely, above it ever less: over ten years V-Dem's index moves by 0.12-0.13 (s.d.) under
+     *  0.6, by 0.06 at 0.8 and 0.05 above 0.85. */
+    consolidated: 0.4,
+    /** Episodes: probability per year and s.d. of a jump in the democracy index, plus a push away from the
+     *  present regime when its legitimacy falls. Set so ~10% of country-years change by more than 0.034 (V-Dem 2001-2023 90th percentile). */
+    episode: { perYear: 0.18, size: 0.08, legitimacy: 0.1 },
     /** putOff: war load on the territory above which an interstate war stops elections (1 ≈ 170 deaths a year per million). */
     election: { approval: 6, autocracy: 4, terms: 0.3, putOff: 1 },
     /** Coups: world attempts per year at baseline (Powell & Thyne data: roughly 2-5 a year since 2000), log-hazard
@@ -351,8 +357,9 @@ export const DEFAULT_PARAMS = {
     /** Democracy erosion per year by a popular incumbent: × (approval − 0.5) × (0.75 − demo) × years in office (≤ 8).
      *  Mechanism from the autocratisation literature (Lührmann & Lindberg 2019); magnitude is an assumption. */
     aggrandisement: 0.12,
-    /** Democracy regained when an incumbent loses an election in a not-fully-liberal regime (assumption). */
-    uTurn: 0.03,
+    /** Share of what a government took from democracy that its successor gives back (half of all such episodes are turned around, most
+     *  of them completely: Nord et al. 2024). */
+    uTurn: 0.6,
     /** Pull per year of the democracy index toward the country's baseline level (institutional persistence; 1/30). */
     persistence: 0.033,
     /** Regime categories from the democracy index, with a narrow hysteresis band around V-Dem's ~0.5 boundary. */

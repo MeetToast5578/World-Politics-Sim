@@ -188,6 +188,8 @@ async function vdem() {
   const dif = [];
   for (const s of Object.values(ediS)) for (let y = REF_YEAR - 22; y <= REF_YEAR; y++) if (s[y] != null && s[y - 1] != null) dif.push(Math.abs(s[y] - s[y - 1]));
   dif.sort((a, b) => a - b);
+  // the way the world has been going: mean yearly change of the index over the last five years (the tide in politics.ts starts there)
+  const last5 = Object.values(ediS).filter((s) => s[REF_YEAR] != null && s[REF_YEAR - 5] != null).map((s) => (s[REF_YEAR] - s[REF_YEAR - 5]) / 5);
   // the same democracy/autocracy rule the model uses (index crossing 0.50 upward, 0.46 downward) applied to real data
   let ruleCross = 0, ruleCy = 0;
   for (const s of Object.values(ediS)) {
@@ -200,7 +202,7 @@ async function vdem() {
   }
   return {
     edi: latest(edi, Number), row: latest(row, (s) => ROW[s]),
-    baseRates: { window: `${REF_YEAR - 22}-${REF_YEAR}`, regimeChangePerCountryYear: +(changes / cy).toFixed(4), democracyBoundaryPerCountryYear: +(cross / cy).toFixed(4), indexRuleCrossingsPerCountryYear: +(ruleCross / ruleCy).toFixed(4), demoAbsChangeMedian: +dif[dif.length >> 1].toFixed(4), demoAbsChangeP90: +dif[Math.floor(dif.length * 0.9)].toFixed(4) },
+    baseRates: { window: `${REF_YEAR - 22}-${REF_YEAR}`, demoTide: +(last5.reduce((a, x) => a + x, 0) / last5.length).toFixed(4), regimeChangePerCountryYear: +(changes / cy).toFixed(4), democracyBoundaryPerCountryYear: +(cross / cy).toFixed(4), indexRuleCrossingsPerCountryYear: +(ruleCross / ruleCy).toFixed(4), demoAbsChangeMedian: +dif[dif.length >> 1].toFixed(4), demoAbsChangeP90: +dif[Math.floor(dif.length * 0.9)].toFixed(4) },
   };
 }
 

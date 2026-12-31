@@ -34,8 +34,9 @@ export const FIELDS = [
   // religion (indices of the composition in WorldState.religion)
   'relFrac', 'relPolar', 'secCeil',
   // politics
+  // eroded: what this government has taken from democracy (index points)
   'demo', 'demo0', 'regime', 'approval', 'legit', 'legit0', 'perf', 'unrest', 'unrest0', 'ideology', 'govYears', 'govTerms',
-  'nextElection', 'termYears', 'coupMem', 'growthEma', 'growthLong', 'misery0', 'youth0', 'polar0', 'rev0',
+  'nextElection', 'termYears', 'coupMem', 'eroded', 'growthEma', 'growthLong', 'misery0', 'youth0', 'polar0', 'rev0',
   // parties (systems/parties.ts): vote shares of the eight families, governing family (−1 military, −2 council),
   // governing coalition (bitmask), dominant religion family code, proportional representation (1) or not (0)
   'v0', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'govLead', 'govMask', 'relFam', 'propRep',
@@ -81,8 +82,9 @@ export type Field = (typeof FIELDS)[number];
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
 export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'milNorm', 'warSeq', 'crisisSeq', 'player', // player: the country somebody else decides for, −1 if none
    'ethIn', 'ethEx', 'offBank', 'finCycle',
+  // demoTide: how fast democracy spreads (+) or retreats (-) worldwide, index points a year
   // knowledge: ln productivity of the best and the people who find ideas, at the start; good and bad spells of invention (ln)
-  'lnAf0', 'minds0', 'wave', 'instA', 'instB',
+  'lnAf0', 'minds0', 'demoTide', 'wave', 'instA', 'instB',
   // states: constants of the chances to fail and to join another country; milPerMan: arms per man of fighting age in the world at the start
   'offFail', 'offUnion', 'milPerMan', 'warming0',
   // the planet: °C above 1850-1900, sea level above the start (m), Gt CO2 a year now and at the start, how fast economies get

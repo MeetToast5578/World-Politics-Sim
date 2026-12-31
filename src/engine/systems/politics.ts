@@ -16,7 +16,11 @@
 //   uprisings   hazard while unrest is high, scaled by low legitimacy and religious polarisation; outcome is a
 //               democratic revolution, an autocratic overthrow or (in democracies) the fall of the government
 //   regime      categories follow the democracy index with hysteresis (democratisation / autocratisation events)
-// Democracy diffuses slowly toward the average of trading partners and neighbours (Gleditsch & Ward 2006).
+// Democracy  - diffuses slowly toward the average of trading partners and neighbours (Gleditsch & Ward 2006);
+//            - rises and falls in waves shared by the world (Huntington 1991; V-Dem since 1900), with no lasting direction;
+//            - does not follow schooling or income: within a country over time neither has brought more of it (Acemoglu et al. 2005, 2008;
+//              since 1995 schooling rose everywhere and the world's average stood still);
+//            - hardly moves any more once it is consolidated.
 import type { Baseline } from '../types';
 import { parseDate } from '../calendar';
 import { newLeader } from './leaders';
@@ -67,6 +71,7 @@ export function initPolitics(st: WorldState, b: Baseline, p: Params, rng: Rng): 
     f.youth0[c] = youthShare(st, c);
     f.polar0[c] = f.relPolar[c];
     f.rev0[c] = f.revShare[c];
+    f.eroded[c] = 0;
     f.growthEma[c] = f.growthLong[c] = NaN; // set from the first quarter's growth
     // no open dataset of governing-party orientation for all countries: drawn, and labelled as such in the UI
     f.ideology[c] = (rng.next() * 2 - 1) * 0.6;
@@ -75,6 +80,7 @@ export function initPolitics(st: WorldState, b: Baseline, p: Params, rng: Rng): 
     f.termYears[c] = el?.term ?? P.termYears;
     f.nextElection[c] = f.regime[c] < 1 ? -1 : el?.next ? parseDate(el.next) : st.day + (el ? 0 : drawn);
   });
+  st.g.demoTide = b.meta.baseRates.demoTide;
   // coup hazard constant: solve c so the world's expected attempts per year at baseline equal the observed rate
   const z = Array.from({ length: st.n }, (_, c) => coupLogHazard(st, p, c));
   let lo = -40, hi = 10;
@@ -95,8 +101,7 @@ function changeGovernment(st: WorldState, p: Params, c: number, noise: number, a
   const f = st.f;
   f.ideology[c] = clamp(-0.5 * f.ideology[c] + 0.35 * noise, -1, 1);
   f.approval[c] = approval;
-  f.govYears[c] = 0;
-  f.govTerms[c] = 0;
+  f.govYears[c] = f.govTerms[c] = f.eroded[c] = 0;
   newLeader(st, p, c);
 }
 
@@ -113,6 +118,8 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
     for (let k = 0; k < ps.length; k++) s += f.demo[ps[k]];
     nbr[c] = ps.length ? s / ps.length : f.demo[c];
   }
+  const T = P.tide, rt = Math.exp(-DT / T.years);
+  st.g.demoTide = rt * st.g.demoTide + T.sd * Math.sqrt(1 - rt * rt) * rng.normal();
   for (let c = 0; c < n; c++) {
     // every country draws the same random numbers each quarter whatever happens, so one country's events never
     // shift another country's draws (keeps branches comparable)
@@ -159,14 +166,18 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
 
     // democracy: diffusion from partners, small drift, and occasional episodes of regime change (contested
     // elections, executive aggrandisement, crackdowns, openings): V-Dem yearly changes are fat-tailed
-    let dDemo = DT * P.diffusion * (nbr[c] - f.demo[c]) + P.demoNoise * Math.sqrt(DT) * uD;
-    if (uEp < P.episode.perYear * DT) dDemo += P.episode.size * uEpSize + P.episode.legitimacy * (f.legit[c] - f.legit0[c]);
+    const loose = Math.min(1, (1 - f.demo[c]) / P.consolidated); // established democracies hardly move
+    // a regime that loses its legitimacy gives way to its opposite: a democracy erodes, an autocracy opens
+    let dDemo = DT * loose * (P.diffusion * (nbr[c] - f.demo[c]) + st.g.demoTide) + P.demoNoise * Math.sqrt(DT) * uD;
+    if (uEp < P.episode.perYear * DT) dDemo += loose * (P.episode.size * uEpSize + P.episode.legitimacy * (f.legit[c] - f.legit0[c]) * (2 * f.demo[c] - 1));
     // institutional persistence: regimes drift back toward their long-run institutional level after shocks
-    // (the long-run level rises with schooling gained since the start: modernisation theory, Lipset 1959, Barro 1999)
-    dDemo += DT * P.persistence * (Math.min(0.95, f.demo0[c] + p.education.democracy * (f.eduYears[c] - f.eduYears0[c])) - f.demo[c]);
+    dDemo += DT * P.persistence * (f.demo0[c] - f.demo[c]);
     f.demo0[c] += (f.demo[c] - f.demo0[c]) * (1 - Math.exp(-DT / P.newNormal)); // what has lasted a generation is the new normal
     // executive aggrandisement: popular incumbents in weakly institutionalised electoral regimes erode constraints
-    if (f.regime[c] >= 1 && f.demo[c] < 0.75) dDemo -= DT * P.aggrandisement * Math.max(0, f.approval[c] - 0.5) * (0.75 - f.demo[c]) * Math.min(f.govYears[c], 8);
+    if (f.regime[c] >= 1 && f.demo[c] < 0.75) {
+      const taken = DT * P.aggrandisement * Math.max(0, f.approval[c] - 0.5) * (0.75 - f.demo[c]) * Math.min(f.govYears[c], 8);
+      dDemo -= taken; f.eroded[c] += taken;
+    }
     f.demo[c] = clamp(f.demo[c] + dDemo, 0.005, 0.95);
 
     f.govYears[c] += DT;
@@ -179,12 +190,12 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
       const pWin = logistic(P.election.approval * (f.approval[c] - 0.5) + P.election.autocracy * (1 - f.demo[c]) - P.election.terms * f.govTerms[c]);
       if (uElec < pWin) { f.govTerms[c] += 1; const res = holdElection(st, c, true, uElec); emit(st, { k: 'election_won', c, v: pWin, x: { ...x(), ...res } }); }
       else {
-        const before = f.ideology[c];
+        const before = f.ideology[c], taken = f.eroded[c];
         changeGovernment(st, p, c, uGov, 0.6);
         const res = holdElection(st, c, false, uElec); // the parties decide who governs and the new orientation
         emit(st, { k: 'election_lost', c, v: pWin, x: { ...x(), ideology: before, ...res } });
-        // turnover restores constraints eroded by the outgoing government ("U-turns", Nord et al. 2024)
-        if (f.demo[c] < 0.75) f.demo[c] = Math.min(0.95, f.demo[c] + P.uTurn);
+        // turnover restores part of what the outgoing government took ("U-turns", Nord et al. 2024), and no more than that
+        f.demo[c] = Math.min(0.95, f.demo[c] + P.uTurn * taken);
       }
     }
 

@@ -78,7 +78,7 @@ export interface Baseline {
     indicators: Record<string, { source: string; code: string; agg: string }>;
     curves: Record<'tfr' | 'lifeExpF' | 'lifeExpM' | 'u5mrF' | 'u5mrM' | 'agriShare' | 'industryShare' | 'investment' | 'expectedYears' | 'learning', Curve> & { mac?: Curve };
     coverage: Record<string, Record<string, number>>;
-    baseRates: { alliances: { window: string; accessionsPerYear: number; exitsPerYear: number; newTreatiesPerYear: number };
+    baseRates: { demoTide: number; alliances: { window: string; accessionsPerYear: number; exitsPerYear: number; newTreatiesPerYear: number };
       window: string; regimeChangePerCountryYear: number; democracyBoundaryPerCountryYear: number; indexRuleCrossingsPerCountryYear: number; demoAbsChangeMedian: number; demoAbsChangeP90: number };
     religions: { label: string; family: string }[];
     diplomacy: {
