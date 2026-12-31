@@ -69,25 +69,29 @@ export function labour(st: WorldState, c: number): number {
 /** Old people nobody works for but others: over-65s who do not work, per worker of 15 to 64 or older. */
 const elderly = (st: WorldState, c: number) => (st.f.p2[c] * (1 - st.f.oldWork[c])) / (st.f.p1[c] + st.f.p2[c] * st.f.oldWork[c]);
 
+/** ln productivity of c at the same prices everywhere (PPP). A is in market dollars, which make a poor country look several times
+ *  further behind than it is, as rents and haircuts are cheap there. */
+export const lnReal = (st: WorldState, p: Params, c: number) => Math.log(st.f.A[c]) + (1 - p.alpha) * Math.log(st.f.pppRatio[c]);
+
 /** How productive the best economies are: average ln A of the most productive ones, together a twentieth of the world's
  *  workers. One country's lucky decade does not move the world's knowledge. */
 export function frontier(st: WorldState, p: Params): number {
   const { f, n } = st, L = Float64Array.from({ length: n }, (_, c) => labour(st, c)), all = L.reduce((s, x) => s + x, 0);
   let left = p.frontier.workers * all, s = 0, w = 0;
-  for (const c of Array.from({ length: n }, (_, c) => c).filter((c) => L[c] >= p.frontierMinLabor).sort((a, b) => f.A[b] - f.A[a] || a - b)) {
-    const l = Math.min(left, L[c]); s += l * Math.log(f.A[c]); w += l; left -= l;
+  for (const [c, ln] of Array.from({ length: n }, (_, c) => c).filter((c) => L[c] >= p.frontierMinLabor).map((c) => [c, lnReal(st, p, c)]).sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+    const l = Math.min(left, L[c]); s += l * ln; w += l; left -= l;
     if (left <= 0) break;
   }
   return w > 0 ? s / w : 0;
 }
 /** People who can find new ideas: workers × schooling², counting for less the further their country is behind. */
-function minds(st: WorldState, lnAf: number): number {
+function minds(st: WorldState, p: Params, lnAf: number): number {
   const { f } = st; let s = 0;
-  for (let c = 0; c < st.n; c++) if (f.A[c] > 0) s += labour(st, c) * (f.eduYears[c] / 13) ** 2 * Math.min(1, (f.A[c] / Math.exp(lnAf)) ** 2);
+  for (let c = 0; c < st.n; c++) if (f.A[c] > 0) s += labour(st, c) * (f.eduYears[c] / 13) ** 2 * Math.min(1, Math.exp(2 * (lnReal(st, p, c) - lnAf)));
   return s;
 }
 /** After the schooling data is in. */
-export function initFrontier(st: WorldState, p: Params): void { st.g.lnAf0 = frontier(st, p); st.g.minds0 = minds(st, st.g.lnAf0); }
+export function initFrontier(st: WorldState, p: Params): void { st.g.lnAf0 = frontier(st, p); st.g.minds0 = minds(st, p, st.g.lnAf0); }
 
 export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
   const { f } = st, atWar = new Set(b.meta.conflict.active.flatMap((w) => (w.kind === 'interstate' ? [...w.a, ...w.b] : [])));
@@ -190,7 +194,7 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   // new ideas come from people, and get harder to find the more is known (Jones 1995, Bloom et al. 2020)
   const lnAf = frontier(st, p), F = p.frontier, rhoW = Math.exp(-DT / F.waveYears);
   st.g.wave = rhoW * st.g.wave + F.wave * Math.sqrt(1 - rhoW * rhoW) * oilRng.normal();
-  const newIdeas = Math.min(F.most, p.frontierGrowth * (minds(st, lnAf) / st.g.minds0) * Math.exp(-F.harder * (lnAf - st.g.lnAf0) + st.g.wave));
+  const newIdeas = Math.min(F.most, p.frontierGrowth * (minds(st, p, lnAf) / st.g.minds0) * Math.exp(-F.harder * (lnAf - st.g.lnAf0) + st.g.wave));
   // foreign demand: export-share-weighted output of partners relative to what was expected of them
   const spill = Float64Array.from({ length: n }, (_, c) => {
     let s = 0, x = 0;
@@ -198,11 +202,11 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     return p.trade.spillover * s / (1 + x); // only the home-made part of exports counts
   });
   // 1. TFP catch-up target: mix of world frontier and import-weighted TFP of trading partners (all read before any update)
-  const growthA = new Float64Array(n);
+  const growthA = new Float64Array(n), real = Float64Array.from({ length: n }, (_, c) => lnReal(st, p, c));
   for (let c = 0; c < n; c++) {
-    const ps = trade.partners[c], lnA = Math.log(f.A[c]);
+    const ps = trade.partners[c], lnA = real[c];
     let impW = 0, impLnA = 0;
-    for (let k = 0; k < ps.length; k++) { const w = trade.a[ps[k]] * f.gdp[ps[k]] * trade.dist[c][k] * trade.mult[c][k]; impW += w; impLnA += w * Math.log(f.A[ps[k]]); } // w ∝ imports of c from j
+    for (let k = 0; k < ps.length; k++) { const w = trade.a[ps[k]] * f.gdp[ps[k]] * trade.dist[c][k] * trade.mult[c][k]; impW += w; impLnA += w * real[ps[k]]; } // w ∝ imports of c from j
     const partnerGap = impW > 0 ? impLnA / impW - lnA : 0;
     // whoever is ahead of the rest has less to copy and more to lose: luck does not add up forever
     const gap = Math.max(Math.min(0, lnAf - lnA), p.trade.frontierWeight * (lnAf - lnA) + (1 - p.trade.frontierWeight) * partnerGap);

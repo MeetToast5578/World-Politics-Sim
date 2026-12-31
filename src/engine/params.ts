@@ -106,7 +106,7 @@ export const DEFAULT_PARAMS = {
    *  that rising schooling contributed (Fernald & Jones 2014: ~0.3-0.4 pp of output growth), which human capital now
    *  carries (systems/education.ts): 0.01 − 0.0026 × (1 − α) = 0.0083 — plus what ageing (0.3 pp),
    *  disasters, epidemics and scarcer ideas (0.25 pp) already took off the growth that was measured, since the model takes them off itself. */
-  frontierGrowth: 0.014,
+  frontierGrowth: 0.011,
   /** Growth of the frontier is not a law of nature. New ideas = frontierGrowth × researchers over the start × knowledge^-harder: each
    *  doubling of productivity makes the next idea 2^harder times harder to find (Bloom, Jones, Van Reenen & Webb 2020: 3.1 at a
    *  given number of researchers; half of that here, as the share of people in research still rises and machines do part of it), so
@@ -129,11 +129,12 @@ export const DEFAULT_PARAMS = {
   /** Institutions move toward what is usual at a country's income over `years`, their own peculiarity fades over residualYears; war and
    *  unrest wear them down (points of the World Bank's scale). stability: how much calmer (log-odds) per point. Assumptions. */
   institutions: { years: 25, residualYears: 80, war: 0.25, unrest: 1, stability: 0.8 },
-  /** Max share of the log-TFP gap closed per year with perfect absorptive capacity. Conditional convergence ~2%/yr (Barro 1991). */
-  catchUp: 0.02,
+  /** Max share of the log-TFP gap (at equal prices) closed per year with perfect absorptive capacity; a middling state closes about half.
+   *  Conditional convergence is ~2%/yr (Barro 1991). Size fitted to growth in 2000-2025, so the backtest from 2000 is no clean test of it. */
+  catchUp: 0.045,
   /** Absorptive capacity = logistic(slope * WGI government effectiveness). Assumption linking institutions to diffusion; size fitted to
    *  growth in 2000-2025. */
-  absorbSlope: 1.2,
+  absorbSlope: 1.0,
   /** Labour force needed to count toward the TFP frontier (excludes micro-states and resource enclaves). */
   frontierMinLabor: 2e6,
   /** Persistent country growth shocks: an AR(1) deviation of TFP growth per year (growth accelerations and collapses

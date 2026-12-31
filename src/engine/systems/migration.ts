@@ -65,7 +65,7 @@ export function initMigration(st: WorldState, b: Baseline, p: Params, net: Confl
 export function migrate(st: WorldState, p: Params, net: ConflictNet): void {
   const f = st.f, n = st.n, M = p.migration, R = st.nRel, co = st.cohorts;
   const fade = Math.exp(-1 / M.fadeYears), here = Float64Array.from({ length: n }, (_, c) => totalPop(st, c));
-  const w = new Float64Array(n), got = new Float64Array(n), faith = new Float64Array(n * R), left = new Float64Array(n);
+  const w = new Float64Array(n), got = new Float64Array(n), faith = new Float64Array(n * R), left = new Float64Array(n), near = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     f.netMig[c] = 0;
     if (!alive(st, c)) continue;
@@ -80,10 +80,10 @@ export function migrate(st: WorldState, p: Params, net: ConflictNet): void {
       for (let x = 0; x < AGES; x++) { const m = Math.min(co[o + x], 0.5 * want * MIGRATION_PROFILE[x]); co[o + x] -= m; left[i] += m; }
     }
     let s = 0;
-    for (let j = 0; j < n; j++) if (j !== i && w[j] > 0) s += w[j] * nearness(p, net, n, i, j);
+    for (let j = 0; j < n; j++) if (j !== i && w[j] > 0) s += w[j] * (near[j] = nearness(p, net, n, i, j));
     if (!(s > 0)) continue;
     for (let j = 0; j < n; j++) if (j !== i && w[j] > 0) {
-      const m = (left[i] * w[j] * nearness(p, net, n, i, j)) / s;
+      const m = (left[i] * w[j] * near[j]) / s;
       got[j] += m;
       for (let r = 0; r < R; r++) faith[j * R + r] += m * st.religion[i * R + r];
     }

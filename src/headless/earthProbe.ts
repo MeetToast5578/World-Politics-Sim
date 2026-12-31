@@ -10,7 +10,6 @@ const count: Record<string, number> = {}, end: Record<string, number[]> = {}, pr
 const famines: string[] = [];
 for (let s = 1; s <= worlds; s++) {
   const sim = new Simulation(b, { seed: s }), f = sim.st.f;
-  let last = 0;
   for (let y = 1; y <= years; y++) {
     sim.advanceDays(365.25 * y - (sim.st.day - sim.st.startDay) | 0);
     price.push(Math.exp(sim.st.g.foodPrice));
@@ -23,7 +22,6 @@ for (let s = 1; s <= worlds; s++) {
   }
   const w = (fn: (c: number) => number) => { let t = 0; for (let c = 0; c < sim.st.n; c++) t += fn(c) || 0; return t; };
   for (const [k, v] of Object.entries({ warming: sim.st.g.warming, sea: sim.st.g.sea, Gt: sim.st.g.emitted, population: w((c) => totalPop(sim.st, c)) / 1e9, grown: w((c) => f.foodCap[c]) / 1e13, need: w((c) => (f.foodNeed[c] * 0.365 * totalPop(sim.st, c))) / 1e13, potential: w((c) => f.foodPot[c]) / 1e13, stock: sim.st.g.foodStock, income: w((c) => gdpPppPc(sim.st, c) * totalPop(sim.st, c)) / w((c) => totalPop(sim.st, c)) })) (end[k] ??= []).push(v);
-  void last;
 }
 const per = worlds * years;
 console.log('per year:', Object.keys(count).map((k) => `${k} ${(count[k] / per).toFixed(2)}x, ${(sum[k] / per).toPrecision(3)}`).join('; '));
