@@ -81,7 +81,9 @@ export function describeEvent(e: SimEvent, name: (c: number) => string, ctx: New
     case 'famine_over':
       return s(`The famine in ${c} is over`);
     case 'harvest_failed':
-      return s(`Harvest fails in ${c}`, `It brought in ${pct(e.v!)} less than last year.${Math.abs(x.nino) > 0.05 ? ` The Pacific's ${x.nino < 0 ? 'swing hurt' : 'swing helped'}.` : ''} Farming makes up ${pct(x.agri)} of the economy.`);
+      return s(`Harvest fails in ${c}`, `It brought in ${pct(e.v!)} less than last year.${place(x.province, c) !== c ? ` ${ctx.province!(x.province)} was hit worst.` : ''}${Math.abs(x.nino) > 0.05 ? ` The Pacific's ${x.nino < 0 ? 'swing hurt' : 'swing helped'}.` : ''} Farming makes up ${pct(x.agri)} of the economy.`);
+    case 'drought':
+      return s(`Drought in ${place(x.province, c)}`, `Fields there gave ${pct(1 - x.left)} less than normal. Harvests failed on ${pct(e.v!)} of the country's farmland; about ${people(x.people)} people live off it.${x.nino < -0.02 ? " The Pacific's swing played a part." : ''}`);
     case 'earthquake':
       return s(`Magnitude ${x.magnitude.toFixed(1)} earthquake strikes ${place(x.province, c)}`, `About ${deaths(e.v!)} people are dead${x.capital > 0.005 ? ` and ${pct(x.capital, 1)} of everything the country has built is destroyed` : ''}.`);
     case 'hurricane': case 'flood':
@@ -246,7 +248,7 @@ export const eventText = (e: SimEvent, name: (c: number) => string, ctx?: NewsCo
 
 /** How newsworthy an event is: 3 = world-changing, 2 = major, 1 = routine. Scaled by the countries' size in the UI. */
 export const IMPORTANCE: Record<string, number> = {
-  conquered: 3, union: 3, taken_in: 3, state_failed: 3, state_restored: 2, pandemic: 3, famine: 3, famine_over: 1, food_prices: 3, eruption: 3, warming: 3, sea_level: 2, earthquake: 2, hurricane: 2, flood: 2, harvest_failed: 1, el_nino: 2, la_nina: 1,
+  conquered: 3, union: 3, taken_in: 3, state_failed: 3, state_restored: 2, pandemic: 3, famine: 3, famine_over: 1, food_prices: 3, eruption: 3, warming: 3, sea_level: 2, earthquake: 2, hurricane: 2, flood: 2, harvest_failed: 1, drought: 1, el_nino: 2, la_nina: 1,
   oil_shock: 3, war_started: 3, war_joined: 3, war_left: 2, war_won: 3, ceasefire: 3, territory_annexed: 3, regime_imposed: 3, nuclear_strike: 3,
   rebels_won: 3, civil_war_escalated: 3, independence: 3,
   army_budget: 2, spending_cut: 1, banking_crisis: 2, banking_crisis_over: 1, leader_died: 2, leader_retired: 1, leader_handover: 1, group_included: 2, group_excluded: 2, org_joined: 2, org_left: 2, org_suspended: 2, org_readmitted: 1, coup: 3, revolution: 3, regime_overthrown: 3, sovereign_default: 3, alliance_joined: 3, alliance_left: 3, alliance_formed: 3,

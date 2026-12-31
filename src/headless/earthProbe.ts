@@ -17,7 +17,7 @@ for (let s = 1; s <= worlds; s++) {
     hungry.push(h / 1e6);
   }
   for (const e of sim.st.events) {
-    if (['earthquake', 'hurricane', 'flood', 'famine', 'pandemic', 'eruption', 'harvest_failed', 'food_prices', 'el_nino', 'la_nina'].includes(e.k)) { count[e.k] = (count[e.k] ?? 0) + 1; add(e.k, e.v!); }
+    if (['earthquake', 'hurricane', 'flood', 'famine', 'pandemic', 'eruption', 'harvest_failed', 'drought', 'food_prices', 'el_nino', 'la_nina'].includes(e.k)) { count[e.k] = (count[e.k] ?? 0) + 1; add(e.k, e.v!); }
     if (e.k === 'famine' && s <= 2) famines.push(`${sim.st.ids[e.c]} ${2026 + (((e.d - sim.st.startDay) / 365.25) | 0)} h${e.x!.hunger.toFixed(2)} own${e.x!.own.toFixed(2)} war${e.x!.war.toFixed(1)}`);
   }
   const w = (fn: (c: number) => number) => { let t = 0; for (let c = 0; c < sim.st.n; c++) t += fn(c) || 0; return t; };

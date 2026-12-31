@@ -490,7 +490,7 @@ export function diplomacyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng
       const uJ = rng.next(), uX = rng.next(), t = st.treaties[k];
       if (c === st.g.player || !alive(st, c)) continue;
       if (t.members.includes(c)) {
-        if (uX < P.alliances.max * logistic(z.leave[iT] + st.g.offLeave)) leaveTreaty(st, p, net, c, t, z.T[c], z.src[c]);
+        if (t.members.length > 1 && uX < P.alliances.max * logistic(z.leave[iT] + st.g.offLeave)) leaveTreaty(st, p, net, c, t, z.T[c], z.src[c]);
       } else if (Number.isFinite(z.join[iT]) && uJ < P.alliances.max * logistic(z.join[iT] + st.g.offJoin)) joinTreaty(st, p, net, c, t, z.T[c], z.src[c]);
     }
   }

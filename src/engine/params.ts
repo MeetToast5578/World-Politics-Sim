@@ -61,9 +61,9 @@ export const DEFAULT_PARAMS = {
    *  HLO trends 2000-2017 move ~1 point a year). warLoss: proportional loss of school expectancy per unit warLoad
    *  (assumption; Syria's expected years fell by about a third during its war). fertility: change of log TFR per
    *  year of adult schooling gained (assumption, partial effect beyond income; Lutz & KC 2011 find strong effects of
-   *  female education). democracy: change of the long-run democracy level per year gained (Barro 1999; assumption).
+   *  female education). No effect on democracy: V-Dem shows none within countries (docs/DESIGN.md 3.4).
    *  civil: change of civil-war log-odds per year of schooling above 8 (Thyne 2006; assumption). */
-  education: { driftYears: 20, returnPerYear: 0.08, replacement: 1.3, pipelineYears: 15, attainment: 0.85, learningYears: 20, warLoss: 0.08, fertility: 0.05, democracy: 0.02, civil: 0.08 },
+  education: { driftYears: 20, returnPerYear: 0.08, replacement: 1.3, pipelineYears: 15, attainment: 0.85, learningYears: 20, warLoss: 0.08, fertility: 0.05, civil: 0.08 },
 
   /** Ethnic groups (systems/ethnic.ts). Base rates of inclusion and exclusion come from EPR (data build). democracy*:
    *  log hazard change per unit of the democracy index (assumption: inclusion is far more common in democracies,
@@ -251,9 +251,10 @@ export const DEFAULT_PARAMS = {
     enso: { last: 0.17, before: -0.32, sd: 0.55, strong: 0.8 },
     /** Harvests: °C where yields stop gaining and the loss per °C for each degree above it (Zhao et al. 2017: -3 to -7% per
      *  °C worldwide before adapting; tropics lose more). Same for output (Kalkuhl & Wenz 2020: about -4% per °C in hot
-     *  places, nothing near 6-10 °C). wilder: swings grow with warming. shared: correlation of harvests in a region (FAO:
-     *  0.18 within 1500 km). diverse: a country's swings that are weather, not area planted or war. war: ln harvest per unit warLoad. */
-    yieldBest: 11, yieldHeat: 0.005, workBest: 8, workHeat: 0.0022, wilder: 0.15, shared: 0.18, diverse: 0.85, war: 0.05,
+     *  places, nothing near 6-10 °C). wilder: swings grow with warming. diverse: a country's swings that are weather, not area planted or war.
+     *  fail: a province's harvest below this share of normal is lost to the people who live off it; drought: share of a country's fields
+     *  that has to fail to make the news; stranded: what those people lack when no help comes (assumptions). war: ln harvest per unit warLoad. */
+    yieldBest: 11, yieldHeat: 0.005, workBest: 8, workHeat: 0.0022, wilder: 0.15, diverse: 0.85, fail: 0.7, drought: 0.2, stranded: 0.5, war: 0.05,
     /** bestYield: Mcal per ha of arable land and year: 9 t of grain, what the best farmed countries get. enough: kcal a day of
      *  crops a bare diet takes, waste and seed included; most: what the richest use; diet: income elasticity (assumptions fitted
      *  to FAO food balances: 4,000 in India, 7,500 in China, 10,800 in the USA). */
@@ -277,9 +278,9 @@ export const DEFAULT_PARAMS = {
     disease: { perYear: 0.04, least: 0.0005, tail: 0.71, most: 0.05, spread: 0.7, output: 0.08 },
     /** quake.reach: log10 km² badly shaken per magnitude, reach0 at 6.5; deaths: share of those people at $3,000 a head, falling
      *  with income^wealth (Kahn 2005 finds the poor die far more). storm, flood: share of capital and people lost in a province
-     *  hit, at the median. warmer: more per °C. Set to EM-DAT since 2000: storms cost about 0.1% of world output and 10,000 lives a year,
+     *  hit, at the median. warmer: more per °C. wet: ln chance of a flood per s.d. of a wetter year (assumption). Set to EM-DAT since 2000: storms cost about 0.1% of world output and 10,000 lives a year,
      *  floods 0.05% and 5,000, earthquakes 30,000 lives (npm run earth). */
-    hazards: { wealth: 0.9, quake: { reach: 1.1, reach0: 2.6, deaths: 0.012, sd: 1.4, damage: 0.12 }, storm: { damage: 0.002, deaths: 5e-5, sd: 1.7, warmer: 0.1 }, flood: { rate: 0.03, damage: 0.0018, deaths: 3e-5, sd: 1.3, warmer: 0.25 } },
+    hazards: { wealth: 0.9, quake: { reach: 1.1, reach0: 2.6, deaths: 0.012, sd: 1.4, damage: 0.12 }, storm: { damage: 0.002, deaths: 5e-5, sd: 1.7, warmer: 0.1 }, flood: { rate: 0.03, damage: 0.0018, deaths: 3e-5, sd: 1.3, warmer: 0.25, wet: 0.8 } },
     /** Years until people get over a catastrophe. Assumption. */
     griefYears: 4,
   },
@@ -333,11 +334,17 @@ export const DEFAULT_PARAMS = {
     instabilityCost: 0.02, // annual output loss per unit of unrest above baseline (Aisen & Veiga 2013 order of magnitude)
     ideologyFiscal: 0.1,   // revenue/GDP moves ±10% of baseline with governing orientation (partisan theory; assumption)
     policyYears: 4,
-    diffusion: 0.03,       // per year, pull of democracy toward partners' average (Gleditsch & Ward 2006; assumption)
+    diffusion: 0.013,      // per year, pull of democracy toward partners' average (V-Dem 1950-2024, year effects taken out: 0.010-0.015)
     demoNoise: 0.005,      // yearly s.d. of democracy drift (median |change| ≈ 0.004 in V-Dem 2001-2023)
-    /** Episodes: probability per year and s.d. of a jump in the democracy index, plus a push in the direction of
-     *  legitimacy change. Set so ~10% of country-years change by more than 0.034 (V-Dem 2001-2023 90th percentile). */
-    episode: { perYear: 0.18, size: 0.06, legitimacy: 0.1 },
+    /** The world's tide: s.d. (index points a year) and persistence of a spread or retreat of democracy that all share. V-Dem 1950-2025: the
+     *  world average moves by 0.009 a year (s.d.), 0.045 a decade, and half a movement is left after five years. */
+    tide: { sd: 0.006, years: 6 },
+    /** Below 1 minus this a regime moves freely, above it ever less: over ten years V-Dem's index moves by 0.12-0.13 (s.d.) under
+     *  0.6, by 0.06 at 0.8 and 0.05 above 0.85. */
+    consolidated: 0.4,
+    /** Episodes: probability per year and s.d. of a jump in the democracy index, plus a push away from the
+     *  present regime when its legitimacy falls. Set so ~10% of country-years change by more than 0.034 (V-Dem 2001-2023 90th percentile). */
+    episode: { perYear: 0.18, size: 0.08, legitimacy: 0.1 },
     /** putOff: war load on the territory above which an interstate war stops elections (1 ≈ 170 deaths a year per million). */
     election: { approval: 6, autocracy: 4, terms: 0.3, putOff: 1 },
     /** Coups: world attempts per year at baseline (Powell & Thyne data: roughly 2-5 a year since 2000), log-hazard
@@ -351,8 +358,9 @@ export const DEFAULT_PARAMS = {
     /** Democracy erosion per year by a popular incumbent: × (approval − 0.5) × (0.75 − demo) × years in office (≤ 8).
      *  Mechanism from the autocratisation literature (Lührmann & Lindberg 2019); magnitude is an assumption. */
     aggrandisement: 0.12,
-    /** Democracy regained when an incumbent loses an election in a not-fully-liberal regime (assumption). */
-    uTurn: 0.03,
+    /** Share of what a government took from democracy that its successor gives back (half of all such episodes are turned around, most
+     *  of them completely: Nord et al. 2024). */
+    uTurn: 0.6,
     /** Pull per year of the democracy index toward the country's baseline level (institutional persistence; 1/30). */
     persistence: 0.033,
     /** Regime categories from the democracy index, with a narrow hysteresis band around V-Dem's ~0.5 boundary. */
@@ -382,7 +390,7 @@ export const DEFAULT_PARAMS = {
      *  (the USA was in 6 of the 22 crises Taiwan, South Korea, Japan, the Philippines and Turkey had with outsiders). reach:
      *  nearness of a distant country to a great power (one of the `powers`) with a quarrel. steady: the first year's rate as
      *  a multiple of perYear, so that the average over the next 25 years matches (pairs at war or in a crisis have no new one). */
-    crisis: { perYear: 3.75, steady: 1.3, reach: 0.5, near: 1.7, claim: 3.2, via: 1.8, grievance: 0.2, trust: 1, unrest: 1, democracy: 3.8, stepIn: 0.27, grievanceAdd: 0.4, trustLoss: 0.15 },
+    crisis: { perYear: 3.75, steady: 1.0, reach: 0.5, near: 1.7, claim: 3.2, via: 1.8, grievance: 0.2, trust: 1, unrest: 1, democracy: 3.8, stepIn: 0.27, grievanceAdd: 0.4, trustLoss: 0.15 },
     /** Sanctions: new directed episodes per year (assumption, order of magnitude of the Global Sanctions Data Base,
      *  which counts a multilateral package once; here every sender counts); lifting ≈ 12%/yr at neutral trust;
      *  trade cut 60% for comprehensive measures (EU-Russia trade fell ~60% in 2021-23); productivity cost up to
@@ -467,7 +475,7 @@ export const DEFAULT_PARAMS = {
      *  counted as if at peace, as a multiple of UCDP's rate up to the start: the start is tenser than what follows, and the
      *  average over the next 25 years should match. projection: only this many of the largest militaries can fight a country
      *  without a shared border. motive: a grievance above this makes a distant country a quarrel for a great power. */
-    interstate: { steady: 1.6, projection: 15, motive: 0.3 },
+    interstate: { steady: 1.25, projection: 15, motive: 0.3 },
     /** An attacker does not talk before this many years. Assumption. */
     talks: 0.25,
     /** Duration: termination hazard α/(τ + t) per year (Lomax) times (1 + decisive·score²); fitted to UCDP medians

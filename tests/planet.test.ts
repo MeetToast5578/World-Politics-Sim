@@ -4,7 +4,8 @@ import { offers } from '../src/engine/actions';
 import { loadWorld, saveWorld } from '../src/engine/save';
 import { alive, heir, totalPop } from '../src/engine/state';
 import { DEFAULT_PARAMS } from '../src/engine/params';
-import { heatOnFields, heatOnWork } from '../src/engine/systems/earth';
+import { drawWeather, heatOnFields, heatOnWork } from '../src/engine/systems/earth';
+import { Rng } from '../src/engine/rng';
 import { b, worldPop, years } from './helpers';
 
 const id = (s: Simulation, x: string) => s.st.ids.indexOf(x);
@@ -20,6 +21,20 @@ describe('the planet', () => {
     expect(worldPop(z)).toBeLessThan(worldPop(a));
     for (const x of ['USA', 'DEU', 'JPN']) expect(z.st.f.hunger[id(z, x)]).toBe(0);
     expect(z.st.f.inflation[id(z, 'EGY')]).toBeGreaterThan(a.st.f.inflation[id(a, 'EGY')]);
+  });
+  it('weather is regional: neighbouring provinces share it, distant ones do not', () => {
+    const rng = new Rng(Uint32Array.of(1, 2, 3, 4)), draws = Array.from({ length: 200 }, () => drawWeather(b, rng));
+    const P = b.provinces, alike = (i: number, j: number) => sum(draws.map((z) => z[i] * z[j])) / draws.length, some = P.map((_, i) => i).filter((i) => i % 20 === 0 && P[i].nb.length);
+    const mean = (g: (i: number) => number) => sum(some.map(g)) / some.length;
+    expect(mean((i) => alike(i, i))).toBeCloseTo(1, 1);
+    expect(mean((i) => alike(i, P[i].nb[0]))).toBeGreaterThan(0.8);
+    expect(Math.abs(mean((i) => alike(i, (i + 2300) % P.length)))).toBeLessThan(0.1);
+  });
+  it('when their own fields fail poor farmers go hungry even if the country has food; the rich do not', () => {
+    const run = (fail: number) => { const s = new Simulation(b, { seed: 5, params: { earth: { ...DEFAULT_PARAMS.earth, fail } } }); years(s, 1); return s; };
+    const none = run(0), all = run(9), more = (x: string) => all.st.f.hunger[id(all, x)] - none.st.f.hunger[id(none, x)];
+    expect(more('NER')).toBeGreaterThan(0.02); expect(more('ETH')).toBeGreaterThan(0.02);
+    expect(more('FRA')).toBe(0); expect(more('USA')).toBe(0);
   });
   it('more emissions warm the world and raise the sea; heat costs hot countries harvests and work, cold ones hardly any', () => {
     const run = (tcre: number) => { const s = new Simulation(b, { seed: 5, params: { earth: { ...DEFAULT_PARAMS.earth, tcre } } }); years(s, 30); return s; };

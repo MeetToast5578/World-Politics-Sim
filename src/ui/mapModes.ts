@@ -15,6 +15,7 @@ export interface MapMode {
   low?: string; high?: string; // words for the two ends of the scale
   featured?: boolean;       // shown as a main button; the rest live under "More maps"
   needsSelection?: boolean;
+  byProvince?: boolean;     // coloured by Frame.weather, province by province
 }
 
 export const MAP_MODES: MapMode[] = [
@@ -38,6 +39,7 @@ export const MAP_MODES: MapMode[] = [
   { id: 'agri', label: 'Farming economy', group: 'Economy', kind: 'sequential', metric: 'agri', fmt: (v) => fmtPct(v), about: 'Share of the economy in agriculture.', low: 'Little farming', high: 'Mostly farming' },
   { id: 'oilExp', label: 'Who gains from oil', group: 'Economy', kind: 'diverging', metric: 'oilExp', fmt: (v) => fmtPct(v, 1), about: 'Whether a higher oil price helps (oil and gas exporters) or hurts (energy importers).', low: 'Hurt', high: 'Helped' },
 
+  { id: 'weather', label: 'This year’s weather', group: 'Planet', kind: 'diverging', byProvince: true, fmt: (v) => `${v > 0 ? '+' : ''}${fmtPct(v)}`, about: 'What this year’s rain did to the harvest in every province. Nearby places share their weather, so a drought covers a region and not a country.', low: 'Drought', high: 'Good rains' },
   { id: 'hunger', label: 'Hunger', group: 'Planet', kind: 'sequential', metric: 'hunger', fmt: (v) => fmtPct(v), about: 'Share of a bare diet that people go without. Famines come from failed harvests, high prices, poverty and, most of all, war.', low: 'Everyone fed', high: 'Famine' },
   { id: 'harvest', label: 'This year’s harvest', group: 'Planet', kind: 'sequential', metric: 'harvest', fmt: (v) => fmtPct(v), about: 'The last harvest compared with a normal one: rain, El Niño, heat, eruptions and war decide it.', low: 'Failed', high: 'Good' },
   { id: 'ownFood', label: 'Feeding itself', group: 'Planet', kind: 'sequential', metric: 'ownFood', fmt: (v) => fmtPct(v), about: 'How much of the food a country eats grows in its own fields. Above 100% it sells to others.', low: 'Buys its food', high: 'Sells food' },

@@ -66,6 +66,8 @@ export interface BaselineProvince {
   id: string; name: string; region: string; pop: number; areaKm2: number; centroid: [number, number]; nb: number[];
   /** expected a year: earthquakes of magnitude 6.5 and above within 100 km, hurricanes passing over */
   quake?: number; storm?: number;
+  /** kcal a day its fields give in a normal year; s.d. of ln harvest by its own weather; ln harvest per °C of El Niño */
+  farm?: number; swing?: number; nino?: number;
 }
 
 export interface Baseline {
@@ -78,7 +80,7 @@ export interface Baseline {
     indicators: Record<string, { source: string; code: string; agg: string }>;
     curves: Record<'tfr' | 'lifeExpF' | 'lifeExpM' | 'u5mrF' | 'u5mrM' | 'agriShare' | 'industryShare' | 'investment' | 'expectedYears' | 'learning', Curve> & { mac?: Curve };
     coverage: Record<string, Record<string, number>>;
-    baseRates: { alliances: { window: string; accessionsPerYear: number; exitsPerYear: number; newTreatiesPerYear: number };
+    baseRates: { demoTide: number; alliances: { window: string; accessionsPerYear: number; exitsPerYear: number; newTreatiesPerYear: number };
       window: string; regimeChangePerCountryYear: number; democracyBoundaryPerCountryYear: number; indexRuleCrossingsPerCountryYear: number; demoAbsChangeMedian: number; demoAbsChangeP90: number };
     religions: { label: string; family: string }[];
     diplomacy: {

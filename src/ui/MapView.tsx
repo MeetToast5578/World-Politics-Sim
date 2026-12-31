@@ -19,6 +19,7 @@ interface Props {
   topo: Topology;
   regions: MapRegion[];               // provinces, same order as the topology's geometries
   fillFor: (owner: number) => string; // owner -1 => unowned
+  provinceFill?: (i: number) => string; // colours each province by itself instead
   occupied?: Set<number>;             // provinces held by a foreign army
   rebel?: Set<number>;                // provinces held by rebels
   labels: MapLabel[];                 // one per country: where its name (and its war glow, its news) goes
@@ -44,7 +45,7 @@ function hatchPattern(dark: string, light: string): HTMLCanvasElement {
   return c;
 }
 
-export function MapView({ topo, regions, fillFor, occupied, rebel, labels, wars, frontKey, pings, selected, onSelect, onHover, version }: Props) {
+export function MapView({ topo, regions, fillFor, provinceFill, occupied, rebel, labels, wars, frontKey, pings, selected, onSelect, onHover, version }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
@@ -128,6 +129,7 @@ export function MapView({ topo, regions, fillFor, occupied, rebel, labels, wars,
     ctx.fillStyle = css.getPropertyValue('--sea') || '#d6e6ee'; ctx.fill(geo.sphere);
     ctx.strokeStyle = 'rgba(31,47,58,0.07)'; ctx.lineWidth = 0.6 / view.k; ctx.stroke(geo.graticule);
     for (const [owner, p] of byOwner.paths) { ctx.fillStyle = owner < 0 ? '#f3f5f6' : fillFor(owner); ctx.fill(p); }
+    if (provinceFill) geo.provinces.forEach((p, i) => { if (regions[i].owner >= 0) { ctx.fillStyle = provinceFill(i); ctx.fill(p); } });
     for (const [set, pat] of [[occupied, patterns.occupied], [rebel, patterns.rebel]] as const) {
       if (!set?.size) continue;
       const fill = ctx.createPattern(pat, 'repeat')!;
@@ -160,7 +162,7 @@ export function MapView({ topo, regions, fillFor, occupied, rebel, labels, wars,
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.strokeText(l.name, sx, sy);
       ctx.fillStyle = 'rgba(31,47,58,0.82)'; ctx.fillText(l.name, sx, sy);
     }
-  }, [size, view, version, selected, geo, byOwner, fillFor, hovered, occupied, rebel, patterns, labels, labelAt]);
+  }, [size, view, version, selected, geo, byOwner, fillFor, provinceFill, hovered, occupied, rebel, patterns, labels, labelAt]);
 
   // ---------------------------------------------------------------- animated overlay
   const live = useRef({ wars, view, fronts, labelAt, size });

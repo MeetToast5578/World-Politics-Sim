@@ -18,7 +18,7 @@ escalate, talk or give in, fitted to the real crises since 1990; armed conflict 
 the end of 2025, new civil and interstate wars at UCDP's historical rates, casualties, refugees, war damage, allies,
 military aid, nuclear deterrence, peace deals, ceasefires, annexations of provinces shown on the map, rebel-held
 territory, and new states born from secession); education (adults' years of schooling, children's expected years
-and harmonised test scores, feeding productivity, fertility, democracy and civil-war risk); inequality and poverty
+and harmonised test scores, feeding productivity, fertility and civil-war risk); inequality and poverty
 (World Bank surveys; the share under $3 a day moves with growth and inequality); banking crises that spread
 through trade and come in waves; ethnic groups from Ethnic
 Power Relations (745 groups, who holds power and who is shut out, homelands on the map), with exclusion driving
@@ -29,11 +29,11 @@ chronicle that records the causes of each event; pause/play/speed/step, save/loa
 You can also govern any country yourself: *Govern this country* gives you its taxes, army, pacts, sanctions, crises and wars.
 The map is alive: country names, ripples where news happens, pulsing conflicts, front lines and occupied or rebel-held
 provinces. The interface is written for people, not modellers: plain-language news with a "why" for every event, eight main maps
-plus 30 more, a history bar to go back to any year, and a country view in tabs (overview, people, economy, politics,
+plus 33 more, a history bar to go back to any year, and a country view in tabs (overview, people, economy, politics,
 relations, and a data tab with every source and the raw model state).
 `docs/BACKTEST.md` reports how well the model reproduces 2000→2025 from 2000 data.
 
-**What does not exist yet:** elites as separate political actors, technology by domain, ideology, weather below the level of a country. The model does
+**What does not exist yet:** elites as separate political actors, technology by domain, ideology, seasons and droughts that last for years. The model does
 not forecast growth better than the rule "every country grows like the world", and its worlds are still too much alike (see `docs/BACKTEST.md`). Constitutional form and WGI governance scores are static baseline data. See
 [docs/DESIGN.md](docs/DESIGN.md) for the architecture, the models of every subsystem (implemented and planned), the
 roadmap and the main uncertainties.
@@ -132,5 +132,5 @@ V-Dem via Our World in Data (CC BY-SA 4.0), World Religion Project, MIDs and COW
 (CC BY 4.0), the SIPRI Yearbook's list of nuclear-armed states, military budgets missing there from national budgets, the CIA World
 Factbook and the US State Department (North Korea), Taiwan's statistics offices, election dates from V-Dem, IPU Parline
 (CC BY-NC-SA: not for commercial use) and Wikipedia, and a hand-made list of open disputes.
-The planet: FAO Food Balance Sheets and CRU TS 4.08 temperatures (CC BY 4.0), NOAA's Oceanic Niño Index and IBTrACS, and the USGS earthquake
+The planet: FAO Food Balance Sheets and CRU TS 4.08 temperatures (CC BY 4.0), CRU TS 4.08 rainfall (Open Government Licence), NOAA's Oceanic Niño Index and IBTrACS, and the USGS earthquake
 catalogue (public domain).

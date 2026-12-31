@@ -153,16 +153,20 @@ GDP values from years before 2025 are treated as 2025 USD without deflating — 
 
 ### The planet (`npm run data:earth`, `scripts/build-earth.mjs`)
 
-Run after `npm run data`; it adds `earth` to every country and `quake` and `storm` to every province in all three baselines.
+Run after `npm run data`; it adds `earth` to every country and `quake`, `storm`, `farm`, `swing` and `nino` to every province in all three baselines.
 
 | Field | Source | Used for |
 |---|---|---|
 | crops grown and needed (kcal), how much harvests swing, how they follow El Niño | FAO Food Balance Sheets 1961-2023 (CC BY 4.0) | food balance, harvest shocks |
 | Oceanic Niño Index since 1950 | NOAA Climate Prediction Center (public domain) | the El Niño process |
 | mean temperature 1991-2020 | CRU TS 4.08 via the World Bank's climate portal (CC BY 4.0) | heat effects |
+| yearly rain 1950-2023 per province, from half-degree monthly grids | CRU TS 4.08, University of East Anglia (Open Government Licence) | how unsteady each province's weather is, how it follows El Niño, how alike neighbours are |
 | people below 5 m, fresh water used, arable land, CO2 | World Bank WDI (CC BY 4.0) | sea level, irrigation, fields, emissions |
 | earthquakes of 6.5 and above since 1900, down to 100 km | USGS (public domain) | chance per province |
 | tropical cyclones since 1980 | NOAA IBTrACS v04r01 (public domain) | chance per province |
+
+`farm` (where the fields are) is an estimate from rain, latitude, area and people per km², not data: EarthStat's cropland map may not be passed on, and
+MapSPAM (CC BY) could not be downloaded. It only divides a country's FAO total among its provinces.
 
 The list of pairs that see themselves as one nation (Korea, Romania and Moldova...) and of powers that look after small islands is made by hand
 (`KIN` in `src/engine/systems/states.ts`).

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Simulation } from '../src/engine/sim';
 import { addMonths, formatDate } from '../src/engine/calendar';
 import { coupHazard } from '../src/engine/systems/politics';
+import { DEFAULT_PARAMS } from '../src/engine/params';
 import { leaderAge, newLeader } from '../src/engine/systems/leaders';
 import { b, years } from './helpers';
 
@@ -23,6 +24,14 @@ describe('religion and politics', () => {
     let tot = 0;
     for (let c = 0; c < sim.st.n; c++) tot += coupHazard(sim.st, sim.params, c);
     expect(tot).toBeCloseTo(sim.params.politics.coup.attemptsPerYear, 3);
+  });
+  it('the world tide of democracy runs both ways, and consolidated democracies stand against it', () => {
+    const run = (tide: number) => { const p = structuredClone(DEFAULT_PARAMS.politics); p.tide = { sd: 0, years: 1e9 }; const s = new Simulation(b, { seed: 3, params: { politics: p } }); s.st.g.demoTide = tide; years(s, 15); return s.st.f.demo; };
+    const start = new Simulation(b, { seed: 3 }).st.f.demo, up = run(0.02), down = run(-0.02);
+    const gap = (in_: (d: number) => boolean) => { const at = [...b.countries.keys()].filter((c) => in_(start[c])); return at.reduce((a, c) => a + up[c] - down[c], 0) / at.length; };
+    const middling = gap((d) => d > 0.3 && d < 0.6), firm = gap((d) => d > 0.85);
+    expect(middling).toBeGreaterThan(0.1);
+    expect(firm).toBeLessThan(0.6 * middling);
   });
   it('political variables stay in range over 300 years', () => {
     const sim = new Simulation(b, { seed: 6 });

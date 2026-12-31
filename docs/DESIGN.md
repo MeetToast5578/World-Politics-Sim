@@ -23,7 +23,7 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Domestic politics: democracy index and regime, approval, legitimacy, unrest, elections, coups, uprisings, regime change; parties (eight families, real ruling party at the start), coalitions, military and council rule | implemented (Phase 3, see §3.4); business, regional and religious elites as separate actors still design |
 | Diplomacy: relations (trust, grievance, threat), defence treaties, sanctions, crises, friend-shoring, "why" inspector; international organisations (EU, AU, ECOWAS, ASEAN, Mercosur, OPEC, OECD, BRICS, SCO) with accession, exit, suspension | implemented (Phase 3b-c, see §3.5) |
 | Armed conflict: civil and interstate wars, fighting, casualties, refugees, war damage, allies, military aid, nuclear deterrence, endings, territorial change by province, rebel-held territory, new states from secession | implemented (Phase 4, see §3.6) |
-| Education and learning: adults' schooling by cohort replacement, children's expected years, harmonised test scores; human capital in production; effects on fertility, democracy and civil-war risk | implemented (see §3.9) |
+| Education and learning: adults' schooling by cohort replacement, children's expected years, harmonised test scores; human capital in production; effects on fertility and civil-war risk | implemented (see §3.9) |
 | Ethnic groups (Ethnic Power Relations): 745 politically relevant groups with size, access to power and homeland provinces; exclusion raises civil-war risk, separatist wars start in homelands, groups gain and lose power, move with secession | implemented (see §3.10) |
 | Leaders: the real leader of every country at the start (Wikidata), simulated successors after every change of government, party handovers, death and ill health in office, succession crises in autocracies; checked against Archigos | implemented (see §3.11); elites as separate actors still planned |
 | Inequality and poverty: Gini from World Bank surveys, share under $3 a day from a lognormal income distribution that moves with growth and inequality; poverty raises unrest | implemented (see §3.12) |
@@ -297,9 +297,10 @@ coups      h = 0.35·logistic(3(1 − demo) + 2·unrest + 0.5·coup memory + 0.8
            democracy × 0.6 and an output loss
 uprisings  while unrest > 0.5: h ∝ (unrest − 0.5)·(1.5 − legitimacy)·e^(1.5(polarisation − 0.5)); outcome is a
            democratic revolution, an authoritarian overthrow or (in democracies) the fall of the government
-democracy  drift toward partners' average (diffusion), pull toward the country's own baseline (institutional
-           persistence, τ = 30 y), noise, fat-tailed episodes (18%/yr, sd 0.06), erosion by popular incumbents in
-           weak electoral regimes (aggrandisement), and a recovery when they lose elections (U-turns)
+democracy  drift toward partners' average (diffusion), a world tide that all countries share (it comes and goes: half is left
+           after 4-5 years), noise, fat-tailed episodes (18%/yr, sd 0.08) that push away from whatever regime has lost its
+           legitimacy, erosion by popular incumbents in weak electoral regimes (aggrandisement), and a recovery of 60% of what
+           a government took when it loses (U-turns). Above an index of 0.6 all of this moves a country less and less
 elections  the real calendar at the start (last date, term and next date per country, `scripts/data/elections.json`), then
            every term; put off while a foreign army fights a large war in the country (Ukraine since 2024); a country
            without a known date draws one
@@ -315,11 +316,16 @@ policy     governing orientation moves revenue/GDP ±10% of its baseline; unrest
 | democracy/autocracy crossings per country-year | 0.015 | 0.0195 with the same index rule on V-Dem 2001-2023 (0.025 with RoW's extra criteria) |
 | democratisations vs autocratisations | 1.1 vs 1.2 per year | 55 vs 49 over 2001-2023 |
 | incumbent defeat in elections in democracies | 34% | no single comparable figure; order of magnitude of incumbent-party turnover |
-| democracy index 2023 (backtest) | error 0.09-0.10, bias +0.04, 51% inside the 10-90% band | persistence forecast error 0.06 |
+| democracy index 2025 (backtest) | error 0.08, bias +0.04, 72% inside the 10-90% band | persistence forecast error 0.07 |
+| s.d. of ten-year changes, by index now: under 0.4 / 0.4-0.6 / 0.6-0.8 / above 0.85 | 0.11-0.15 / 0.11 / 0.09 / 0.04 | 0.13 / 0.12 / 0.10-0.12 / 0.05 (V-Dem 1950-2025) |
 
-The model does **not** beat simple persistence for democracy over 23 years. Its pro-democratic bias comes from
-diffusion (switching diffusion off removes it), consistent with 2000-2023 being a period of autocratisation that
-diffusion models miss. The coup hazard saturates because an exponential version produced runaway coup traps (the
+Until December 2026 the world drifted one way: after 200 years 80-90% of all countries were democracies, in every world. Three
+causes, found by adding up what each term did: a lost election gave back more than the government had taken; schooling pushed
+every country up for ever, although V-Dem shows no such effect inside countries since 1995; and lost legitimacy always moved
+democracies down and nobody up. Now the share of democracies has no fixed destination: after 200 years it was 33% in one world and
+79% in another. Which way the tide turns is luck here; what turns it in reality (great powers, slumps, the internet) is not modelled.
+The model still does **not** beat simple persistence over 25 years. Its remaining bias, +0.04, is about the retreat of
+democracy since 2010, which it cannot know from 2000. The coup hazard saturates because an exponential version produced runaway coup traps (the
 Central African Republic had 117 coups in 50 simulated years); coups now concentrate where they occur in reality
 (Sahel, Central Africa) and become rarer as countries grow richer.
 
@@ -566,18 +572,22 @@ violence (UCDP's other datasets) are not modelled. A country fights one war with
 ### 3.7 The planet [implemented]
 
 `systems/earth.ts`, yearly, before people are counted. Real data per country: FAO food balances 1975-2023, CRU temperature, World Bank
-land, water, coast and CO2; per province: earthquakes since 1900 (USGS), hurricanes since 1980 (IBTrACS).
+land, water, coast and CO2; per province: earthquakes since 1900 (USGS), hurricanes since 1980 (IBTrACS), rain since 1950 (CRU).
 
 ```
 climate    CO2 = output × intensity; how fast intensity falls is drawn once per world. warming = 1.37 °C + 0.65 °C per 1,000 Gt
            (IPCC TCRE with the other gases); the sea rises faster the warmer it is
-weather    El Niño / La Niña: AR(2) fitted to NOAA's index. Each harvest swings with it, with its own weather as much as FAO
-           recorded there, and partly together with its neighbours'
+weather    El Niño / La Niña: AR(2) fitted to NOAA's index. Every province has its own weather: a random field on the globe, as alike
+           between two places as yearly rain has been since 1950 (0.9 next door, 0.5 at 500 km, 0.1 at 1,250, nothing at 2,000).
+           How hard it hits depends on how unsteady the rain of that province is and how it follows El Niño
+harvest    the provinces' harvests added up by where the fields are, scaled so that each country swings as much as FAO recorded
 food       grown = land × know-how × warmth × water × weather × peace; needed = people × diet(income); what is missing is bought if
            there is money. World stocks set the price; dear food means inflation, hunger, unrest and more planting
+drought    a province that brings in under 70% of normal: the poor who live off its fields lack food even if the country has
+           enough (Sen 1981), and relief finds 70% of them where there is no war
 hunger     deaths, fewer births, people leaving, unrest; relief reaches countries at peace, little of it a war zone
 heat       lowers output and harvests where it is already hot, small gains where it is cold
-hazards    earthquakes, storms, floods: chance from the record of each province, damage from people and wealth there
+hazards    earthquakes, storms, floods: chance from the record of each province, floods where the year is wet, damage from people and wealth there
 rare       eruptions that cool the world for two years; epidemics with the heavy tail of 400 years of records (Marani 2021),
            at most 5% of mankind; rising seas eat into low coasts that cannot pay for walls
 ```
@@ -587,12 +597,17 @@ rare       eruptions that cool the world for two years; epidemics with the heavy
 | | Model | Real |
 |---|---|---|
 | warming around 2051 | 1.9 °C | 2.05 °C if today's 0.27 °C a decade simply goes on; in the model emissions fall |
-| earthquake deaths a year | 28,400 | about 30,000 (EM-DAT since 2000) |
-| storm deaths a year | 7,100 | about 10,000 (EM-DAT since 2000) |
-| world food price, 10% / 50% / 90% of years | 0.75 / 0.98 / 1.36 | not compared |
-| famine deaths, start 2000, 25 years | 2.7 million | about 1 million, more if Congo's war years count |
+| earthquake deaths a year | 28,300 | about 30,000 (EM-DAT since 2000) |
+| storm deaths a year | 6,400 | about 10,000 (EM-DAT since 2000) |
+| world food price, 10% / 50% / 90% of years | 0.73 / 0.96 / 1.32 | not compared |
+| droughts that hit a fifth of a country's fields, a year | 3 | not compared: EM-DAT counts about 15, by other rules |
+| famine deaths, start 2000, 25 years | 2.8 million | about 1 million, more if Congo's war years count |
 
-**Limitations.** One weather per country and year: no monsoon that fails in one state of India, no drought in half of Brazil. No soil loss, fish,
+**Limitations.** Where the fields are is an estimate from rain, latitude and settlement: no map of cropland with a free licence could be
+fetched, so Primorye weighs too much in Russia, the Ogaden too much in Ethiopia and Western Australia's wheat too little. The weather has no memory: a
+drought of several years, like the Sahel's, happens only by luck. A province's harvest follows its yearly rain; seasons, frost, heat waves, rivers and
+irrigation from afar are missing (the Nile countries swing as FAO says, but for the wrong reason). Drought hurts food, income and through
+hunger unrest; it does not yet make people move inside a country or decide where rebels fight. No soil loss, fish,
 forests, groundwater running dry, energy from sun and wind as such, tipping points or extinctions. An extra 1.5 °C costs hot
 countries 5-10% of output here; newer studies find up to twice as much or more (Bilal & Känzig 2024). Famines kill two to three times too many.
 
@@ -620,8 +635,7 @@ Yearly (`systems/education.ts`):
 Effects: human capital per worker h = exp(0.08 · years · learning/625) (learning-adjusted years; 8% return per
 year as in the Human Capital Index) enters production Y = A K^α (hL)^(1−α); TFP is calibrated net of h at the start,
 and the frontier growth rate excludes the share of rich-country growth that came from rising schooling. Schooling
-gained since the start lowers fertility (log TFR −0.05 per year) and raises the long-run democracy level (+0.02 per
-year), and schooling above 8 years lowers civil-war log-odds (−0.08 per year; Thyne 2006).
+gained since the start lowers fertility (log TFR −0.05 per year), and schooling above 8 years lowers civil-war log-odds (−0.08 per year; Thyne 2006).
 
 Validation (2000→2023, `docs/BACKTEST.md`): adults' schooling median error 0.62 years against 1.00 for the 1990s
 linear trend; expected years 1.21 against 2.23 for no change. Both are biased low: the expansion of schooling in the
@@ -931,9 +945,9 @@ licence compatibility to check), terrain/elevation rasters (Natural Earth / ETOP
    on demand is planned but its data quality varies widely.
 8. **Cross-sectional relationships used as dynamics** (income → fertility/longevity, institutions → technology
    absorption) are correlations; treating them as causal mechanisms is an explicit modelling assumption.
-9. **The model is over-confident.** In the 2000→2025 backtest 48% of actual GDP outcomes, 29% of populations (7% before
-   December 2026) and 47% of democracy scores fall inside the ensemble's 10-90% band, where 80% should: single timelines understate uncertainty.
-10. **Growth is not forecast.** The typical GDP error 2000→2025 is 28.9%; "everybody grows like the world" gets 26.4%. The biggest misses are the
+9. **The model is over-confident.** In the 2000→2025 backtest 49% of actual GDP outcomes, 21% of populations and 72%
+   of democracy scores (47% before the world tide) fall inside the ensemble's 10-90% band, where 80% should: single timelines understate uncertainty.
+10. **Growth is not forecast.** The typical GDP error 2000→2025 is about 31% (32 worlds; samples of 20 give 29 to 33%); "everybody grows like the world" gets 26.4%. The biggest misses are the
    post-Soviet recoveries, China, commodity booms, Myanmar and Venezuela: policy and luck the model does not contain.
 11. **Political parameters are weakly identified.** The politics weights reproduce aggregate base rates but many
    combinations would; the backtest shows the model does not beat persistence for democracy. Political outcomes
