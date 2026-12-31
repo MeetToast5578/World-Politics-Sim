@@ -12,7 +12,8 @@ changes, and any data after 2000. Borders are today's (South Sudan, Kosovo etc. 
 back-cast data for 2000). Errors are reported against two naive forecasts that use only 2000 information:
 population at constant 2000 natural increase and migration; adults' schooling on its 1990-2000 linear trend; other
 indicators unchanged from 2000; real GDP at the *actual* world-average growth (hindsight,
-which makes this benchmark harder to beat).
+which makes this benchmark harder to beat). The size of catch-up and of new ideas was fitted to this very period, so the GDP line is
+not a clean test; started in 2010 instead, the model's typical GDP error is no better than before that fit (DESIGN.md §3.2).
 
 ## Summary
 

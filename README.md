@@ -1,8 +1,7 @@
 # WORLD — a geopolitical simulation you observe
 
 An autonomous world simulator: start on 1 January 2026 from documented real data and watch it evolve on its own.
-History is meant to emerge from interacting models, not from scripts. This repository currently contains **Phases 1, 2 and 3**:
-the data pipeline, a deterministic simulation engine with demographic, economic, religious, political and diplomatic models,
+History is meant to emerge from interacting models, not from scripts. This repository currently contains the data pipeline, a deterministic simulation engine for people, economies, politics, diplomacy, war and the planet itself,
 a 2000→2025 backtest, and an observer UI.
 
 **What runs today:** 200 political entities on a 1:50m world map; cohort-component demography by single year of age
@@ -24,15 +23,18 @@ and harmonised test scores, feeding productivity, fertility, democracy and civil
 through trade and come in waves; ethnic groups from Ethnic
 Power Relations (745 groups, who holds power and who is shut out, homelands on the map), with exclusion driving
 rebellion and separatism; real leaders at the start (Trump, Xi, Putin, Modi…) who age, die, retire or are replaced,
-with succession crises in autocracies; an event
+with succession crises in autocracies; the planet (warming, El Niño, harvests, food
+prices, hunger, earthquakes, storms, floods, epidemics, rising seas); states that fail, unite, empty or are conquered; an event
 chronicle that records the causes of each event; pause/play/speed/step, save/load, rewind and branching timelines.
+You can also govern any country yourself: *Govern this country* gives you its taxes, army, pacts, sanctions, crises and wars.
 The map is alive: country names, ripples where news happens, pulsing conflicts, front lines and occupied or rebel-held
 provinces. The interface is written for people, not modellers: plain-language news with a "why" for every event, eight main maps
-plus 27 more, a history bar to go back to any year, and a country view in tabs (overview, people, economy, politics,
+plus 30 more, a history bar to go back to any year, and a country view in tabs (overview, people, economy, politics,
 relations, and a data tab with every source and the raw model state).
 `docs/BACKTEST.md` reports how well the model reproduces 2000→2025 from 2000 data.
 
-**What does not exist yet:** elites as separate political actors, technology, environment, ideology. Constitutional form and WGI governance scores are static baseline data. See
+**What does not exist yet:** elites as separate political actors, technology by domain, ideology, weather below the level of a country. The model does
+not forecast growth better than the rule "every country grows like the world", and its worlds are still too much alike (see `docs/BACKTEST.md`). Constitutional form and WGI governance scores are static baseline data. See
 [docs/DESIGN.md](docs/DESIGN.md) for the architecture, the models of every subsystem (implemented and planned), the
 roadmap and the main uncertainties.
 
@@ -88,12 +90,17 @@ npm run crises
 npm run score
 ```
 
+```bash
+npm run earth
+```
+
 `npm run headless -- <years> <seed>` prints world aggregates per decade, the largest economies and the state hash.
 `npm run data` rebuilds the baseline from the public sources and `npm run data -- --year 2000` / `-- --year 2010` the backtest and calibration baselines
 (needs network; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)). `npm run backtest` regenerates `docs/BACKTEST.md`; `npm run calibrate` fits growth parameters on 2000→2010,
 tests them on 2010→2025 and writes `docs/CALIBRATION.md`; `npm run un` compares 2050 and 2100 with the UN's
 projections (`docs/UN_COMPARISON.md`); `npm run leaders` checks leader turnover against Archigos; `npm run trade` checks simulated trade partners in 2025
-against the IMF, starting from 2010; `npm run crises` checks banking crises against Laeven & Valencia.
+against the IMF, starting from 2010; `npm run crises` checks banking crises against Laeven & Valencia; `npm run earth` prints
+harvests, disasters, food prices and warming; `npm run data:earth` adds the planet's data to the baselines (run it after `npm run data`).
 `npm run score` prints the main measures next to the real figures in about a minute; it runs on every pull request, and the check fails when
 one leaves its accepted range (the table at the top of `src/headless/score.ts`).
 
@@ -101,6 +108,7 @@ one leaves its accepted range (the table at the top of `src/headless/score.ts`).
 
 ```
 scripts/build-data.mjs   data ingestion: Natural Earth, World Bank WDI/WGI, IMF, Wikidata → public/data/
+scripts/build-earth.mjs  the planet's data: FAO, CRU, NOAA, USGS, IBTrACS, World Bank
 scripts/facts.mjs        lists kept by hand, with sources: sanctions, disputes, alliances, organisations, armies
 scripts/data/            our own copies: Taiwan's statistics, election dates, UN voting positions
 src/engine/              simulation core (no DOM): state, calendar, rng, params, systems/, save, sim
@@ -124,3 +132,5 @@ V-Dem via Our World in Data (CC BY-SA 4.0), World Religion Project, MIDs and COW
 (CC BY 4.0), the SIPRI Yearbook's list of nuclear-armed states, military budgets missing there from national budgets, the CIA World
 Factbook and the US State Department (North Korea), Taiwan's statistics offices, election dates from V-Dem, IPU Parline
 (CC BY-NC-SA: not for commercial use) and Wikipedia, and a hand-made list of open disputes.
+The planet: FAO Food Balance Sheets and CRU TS 4.08 temperatures (CC BY 4.0), NOAA's Oceanic Niño Index and IBTrACS, and the USGS earthquake
+catalogue (public domain).

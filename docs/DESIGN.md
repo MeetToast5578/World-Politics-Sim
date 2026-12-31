@@ -29,7 +29,11 @@ Sections marked **[implemented]** describe running code; **[design]** describes 
 | Inequality and poverty: Gini from World Bank surveys, share under $3 a day from a lognormal income distribution that moves with growth and inequality; poverty raises unrest | implemented (see §3.12) |
 | Banking crises: onsets driven by recessions, inflation, contagion through trade and a global financial cycle; lasting output loss and bank-rescue costs; checked against Laeven & Valencia | implemented (see §3.13) |
 | Map colours from each country's flag, neighbours kept distinct | implemented |
-| Technology, environment, culture/ideology | design only (Phase 5); full order of remaining work in `docs/REALISM_PLAN.md` |
+| The planet: warming, El Niño, harvests, food trade and prices, hunger, earthquakes, storms, floods, epidemics, eruptions, sea level | implemented (see §3.7) |
+| How states end: failure, union, emptying, conquest | implemented (see §3.16) |
+| Migration with reasons to leave and to go; ageing that costs money and growth; uncertain fertility and invention | implemented (see §3.1, §3.2) |
+| Governing a country from the app | implemented (see §3.14) |
+| Technology by domain, culture/ideology | design only (Phase 5); full order of remaining work in `docs/REALISM_PLAN.md` |
 
 Regime, democracy, approval, legitimacy, unrest, religion, relations, alliances and sanctions now evolve in the
 simulation, and so do armed conflicts (starting from the 36 under way at the end of 2025). The constitutional form (Wikidata) and WGI governance scores remain static
@@ -127,12 +131,16 @@ births      B = κ_f · TFR · Σ g(x) F(x),  g = discretised normal schedule (m
             childbearing, UN WPP 2024, relaxing toward its income curve; sd 6) over ages 15-49
             κ_f calibrated so baseline births equal the WDI crude birth rate; sex ratio at birth from WDI
 newborns    P(0) = B_sex · (1 − 0.8·q(0))
-migration   net = rate × P, rate = 9-year WDI average decaying with τ = 25 y; outflows are removed by a fixed age
-            profile, then inflows are scaled to what actually left (world population exactly conserved, tested)
+migration   leavers = people × usual(income) × e^(unrest, hunger, lost jobs, rising sea, emptying), highest at middle incomes
+            (Clemens 2014); they go where size, income, a shortage of workers, few troubles, distance and a common border
+            pull them, less where many came fast. Each country's own residual reproduces its observed net migration at
+            the start and fades over 20 years. World population is conserved (tested). `systems/migration.ts`
+crises      hunger, epidemics and disasters kill (mostly small children and the old) and lower births that year
 transition  TFR, e0 and under-5 mortality (each sex) relax with τ = 15 y toward income curves (binned medians across
             countries vs. log PPP GDP per capita) plus a country residual decaying with τ = 40 y
             TFR curve drifts at the rate estimated from the decade before the baseline (fading, τ = 20 y)
-            after TFR first falls below 2.0 the target blends toward a long-run level 1.75 (τ = 50 y; UN WPP "Phase III")
+            after TFR first falls below 2.0 the target blends toward a long-run level of 1.6 on average (τ = 30 y), drawn for
+            every country and drifting: nobody knows whether fertility settles near 1.8 or 1.2, so worlds differ
             e0 targets rise 0.1 year a year at every income (mortality progress), capped at 97 (women) and 94 (men)
 ```
 
@@ -146,12 +154,18 @@ changes sign between the two windows (AIDS in the 1990s, COVID in 2020-22), so t
 applied. Instead life expectancy gains a fixed 0.1 year a year at every income level (Oeppen & Vaupel 2002; the pace
 the UN's medium variant implies to 2100). This cut the backtest's life-expectancy error from 4.3 to 3.3 years.
 
-**Long run against the UN** (`npm run un`, `docs/UN_COMPARISON.md`): world population 9.65 billion in 2050 and
-10.46 billion in 2100 against the UN's 9.73 and 10.26. Per country the median gap is 3% in 2050 and 15% in 2100;
-fertility is within 0.17 children per woman and life expectancy within 1.5-2.7 years.
+**Long run against the UN** (`npm run un`, `docs/UN_COMPARISON.md`): 9.5 billion people in 2050 and 9.75 billion in 2100
+against the UN's 9.7 and 10.2. Per country the median gap is 4% in 2050 and 21% in 2100; fertility is lower than the UN's
+by 0.17-0.26 children per woman, as measured declines have been faster than its forecasts.
+
+**Does an empty country die?** Yes, since December 2026. Fewer workers per pensioner cost taxes, growth and votes;
+empty houses and factories decay; people leave a country that empties faster; and a country that has become small joins
+a neighbour or is taken in (§3.16). With no births at all, Bulgaria is gone after about 125 years in the model.
+South Korea is still there after 150 years with 8 million people, because immigrants replace part of them. Shrinking alone never
+kills quickly, and that is realistic: no modern state has ended by low births yet, so the pace is an assumption.
 
 **Limitations:** mortality progress is one rate for all (a health-technology model would make it endogenous); the
-fertility schedule has one shape (normal, sd 6), only its mean differs between countries; migration has no push/pull model; income curves are cross-sectional correlations.
+fertility schedule has one shape (normal, sd 6), only its mean differs between countries; migrants have no skills or quotas of their own; income curves are cross-sectional correlations.
 
 ### 3.2 Economy, trade, prices and public finance [implemented, Phase 2]
 
@@ -162,8 +176,15 @@ L   = P(15-64) · participation · (1 − u)
 Y   = A · K^α · L^(1−α) · e^gap                       α = 0.35
 K'  = K + (s·Y − δK)·Δt                               δ = 0.05, K₀ = 3·Y₀
 s   = s_struct + 1.0·gap                              s_struct relaxes yearly to the investment income curve
-ln A' = ln A + [g_F + λ·θ·max(0, ω(ln A_F − ln A) + (1−ω)(ln Ā_imports − ln A))]·Δt
-        g_F = 1%, λ = 2%, θ = logistic(1.5·WGI effectiveness), ω = 0.5, Ā_imports = import-weighted partner TFP
+ln A' = ln A + [g + λ·θ·max(0, ω(ln A_F − ln A) + (1−ω)(ln Ā_imports − ln A)) + regime]·Δt
+        λ = 4.5%, θ = logistic(1.0·WGI effectiveness), ω = 0.5; all A at equal prices (PPP), else poor countries look several
+        times further behind than they are; ln A_F = the most productive 5% of the world's workers; who leads them falls back
+g     = 1.1% · (researchers / researchers at the start) · e^(−1.5·(ln A_F − ln A_F,0) + wave), at most 4%: ideas come from people and
+        get harder to find (Bloom et al. 2020); the wave (25 years, s.d. 0.5) makes golden and lean ages of invention
+WGI   moves over 25 years toward what is usual at a country's income; war and unrest wear it down
+ageing: more pensions and care, half of it paid by smaller pensions and longer work (both cost votes), slower growth as the
+        workforce ages (Maestas, Mullen & Powell 2023); 70% of the capital per worker that vanishes is abandoned
+land    more farmers on the same fields each produce less: ln A −0.2 × share of farming per ln of people
 u_c' = ρ u_c + σ_c(√w ε_world + √(1−w) ε_c)            domestic cycle; ρ = 0.8, w = 0.25, σ_c = growth volatility
         that foreign demand, oil, crises and politics do not already explain; half of a country's past distance from the
         usual volatility carries over (slope 0.53 between 1980-2000 and 2001-2019, World Bank)
@@ -198,7 +219,7 @@ A is calibrated so baseline Y equals WDI GDP; A_F is the highest A among countri
 parameter, with its source or the word "assumption", is in `src/engine/params.ts`.
 
 **Limitations:** one good; no exchange rates (PPP ratio frozen) or monetary policy rates; resource rents are a fixed
-share of GDP (no reserves or depletion); frontier growth is exogenous.
+share of GDP (no reserves or depletion).
 
 **The levers.** `rev0` (the tax take the government aims for), `milex0` (the peacetime army budget) and `pb0` (the balance
 it aims for) are what a government decides; civil spending follows, because every dollar has to come from somewhere.
@@ -475,7 +496,7 @@ fighting   monthly. Strength = military capital (floor: 1% of GDP accumulated) �
            province from the border (most-surrounded first; across the sea, the nearest), given back in reverse
            order when the defender pushes back.
 deaths     battle deaths per year = exp(sev + lvl): sev drawn per war (civil: ln 325 + 1.45 ε; interstate:
-           ln 140 + 3.0 ε), lvl an AR(1) (0.94 monthly, sd 0.3). Combatants die among men 18-40; 0.3 civilians per
+           ln 140 + 3.0 ε) and drifting over 12 years, lvl an AR(1) (0.94 monthly, sd 0.3). Combatants die among men 18-40; 0.3 civilians per
            battle death across ages; 30 refugees per battle death move to land neighbours at peace, by population.
            Caps: battle deaths ≤ 1% of the population a year, refugees ≤ 0.4% a month (Syria's worst years ≈ 0.35%
            and ≈ 0.5%); without them, heavy-tailed draws emptied small countries in 300-year runs.
@@ -509,13 +530,16 @@ data build, UCDP 1990-2025):
 
 | Measure | Model | UCDP |
 |---|---|---|
-| civil conflict onsets per year (country level) | 5.00 | 4.2 |
-| countries with a civil conflict (average) | 35.0 | 29.2 |
+| civil conflict onsets per year (country level) | 4.68 | 4.2 |
+| countries with a civil conflict (average) | 29.9 | 29.2 |
 | civil spell length in calendar years, q25/q50/q75/q90 (wars started in the simulation) | 1/2/4/7 | 1/2/4/7 |
-| interstate onsets per year | 0.80 | 0.82 |
-| interstate duration in years, q25/q50/q75/q90 | 0.08/0.33/0.75/1.50 | 0.01/0.44/1.38/6.89 |
-| battle deaths per year (mean; median 46,000) | 74,700 | 69,400 |
+| interstate onsets per year | 0.95 | 0.82 |
+| interstate duration in years, q25/q50/q75/q90 | 0.08/0.25/0.75/1.58 | 0.01/0.44/1.38/6.89 |
+| battle deaths per year (mean; median 48,000) | 69,700 | 69,400 |
 | civil endings: faded / peace agreement / government won / rebels won (incl. self-rule) | 45 / 26 / 18 / 7% (+ 4% self-rule) | ≈ 46 / 35 (agreements + ceasefires) / 10 / 6% (Kreutz 2010) |
+
+Long wars wear both sides down: chances to end rise with the years and with the share of its people a side has lost, and armies
+shrink with the men who are left. A country whose whole land is overrun is conquered (§3.16).
 
 Over 50 years both onset rates fall because incomes rise and old grievances
 fade; this is the model's mechanism, not a target. Extrapolated for centuries it ends in a world without armed
@@ -539,16 +563,40 @@ province's share of the country's population at the time); land contiguity betwe
 after annexations; one civil conflict per country stands for all of UCDP's dyads there; non-state and one-sided
 violence (UCDP's other datasets) are not modelled. A country fights one war with another state at a time.
 
-### 3.7 Technology, environment, society [design, Phase 5]
+### 3.7 The planet [implemented]
 
-* Technology: knowledge stocks per domain (energy, computing/AI, manufacturing, agri/bio, transport, comms, medicine,
-  aerospace) accumulated from R&D × researchers, diffusing along trade and alliance links with lags; domain stocks
-  shift TFP, mortality curves, military quality, energy mix. No scripted tech tree.
-* Environment: exogenous climate scenario (e.g. SSP pathway temperature) mapped to regional yield and disaster
-  frequencies; disasters as Poisson events with condition-dependent rates; epidemics as SIR at country level with
-  travel coupling.
-* Society: distributions (not scalars) of attitudes per cohort; generational replacement drives slow change; material
-  conditions, education, and media environment shift the distribution.
+`systems/earth.ts`, yearly, before people are counted. Real data per country: FAO food balances 1975-2023, CRU temperature, World Bank
+land, water, coast and CO2; per province: earthquakes since 1900 (USGS), hurricanes since 1980 (IBTrACS).
+
+```
+climate    CO2 = output × intensity; how fast intensity falls is drawn once per world. warming = 1.37 °C + 0.65 °C per 1,000 Gt
+           (IPCC TCRE with the other gases); the sea rises faster the warmer it is
+weather    El Niño / La Niña: AR(2) fitted to NOAA's index. Each harvest swings with it, with its own weather as much as FAO
+           recorded there, and partly together with its neighbours'
+food       grown = land × know-how × warmth × water × weather × peace; needed = people × diet(income); what is missing is bought if
+           there is money. World stocks set the price; dear food means inflation, hunger, unrest and more planting
+hunger     deaths, fewer births, people leaving, unrest; relief reaches countries at peace, little of it a war zone
+heat       lowers output and harvests where it is already hot, small gains where it is cold
+hazards    earthquakes, storms, floods: chance from the record of each province, damage from people and wealth there
+rare       eruptions that cool the world for two years; epidemics with the heavy tail of 400 years of records (Marani 2021),
+           at most 5% of mankind; rising seas eat into low coasts that cannot pay for walls
+```
+
+`npm run earth` (6 worlds × 25 years) against the record:
+
+| | Model | Real |
+|---|---|---|
+| warming around 2051 | 1.9 °C | 2.05 °C if today's 0.27 °C a decade simply goes on; in the model emissions fall |
+| earthquake deaths a year | 28,400 | about 30,000 (EM-DAT since 2000) |
+| storm deaths a year | 7,100 | about 10,000 (EM-DAT since 2000) |
+| world food price, 10% / 50% / 90% of years | 0.75 / 0.98 / 1.36 | not compared |
+| famine deaths, start 2000, 25 years | 2.7 million | about 1 million, more if Congo's war years count |
+
+**Limitations.** One weather per country and year: no monsoon that fails in one state of India, no drought in half of Brazil. No soil loss, fish,
+forests, groundwater running dry, energy from sun and wind as such, tipping points or extinctions. An extra 1.5 °C costs hot
+countries 5-10% of output here; newer studies find up to twice as much or more (Bilal & Känzig 2024). Famines kill two to three times too many.
+
+Still design: knowledge by domain (energy, computing, medicine...), and attitudes that change with generations.
 
 ### 3.9 Education and learning [implemented]
 
@@ -662,10 +710,12 @@ ends with hazard 1/3.2 a year. Unemployment, approval and unrest follow through 
 Validation (`npm run crises -- 8 25`): onset rate 1.72% (1.92%), largest yearly wave 17 (22), growth drop 2.63 points (2.43), mean
 length 2.9 years (3.2; runs end mid-crisis).
 
-### 3.14 Orders: one list of actions [implemented; no buttons in the app yet]
+### 3.14 Orders: one list of actions [implemented]
 
 `src/engine/actions.ts` lists everything a government can be told to do. Each action says in words why it cannot be done
 now, or does it. `Simulation.order({ k, c, … })` checks and carries out an order for any country.
+
+In the app, *Govern this country* in the country view turns these into buttons (`offers()` lists the ones that make sense now).
 
 | Action | What it does | When it is refused, for example |
 |---|---|---|
@@ -725,6 +775,25 @@ It found a mistake at once. Trade dependence was that of whichever country came 
 the two countries (an assumption). The scoreboard stays within its ranges on 16 worlds; wars and crises are in the
 table of section 3.5.
 
+### 3.16 How states end [implemented]
+
+`systems/states.ts`. A country keeps its index for ever; `into` says who took it in, so old news still points to it.
+
+| | How | Rate |
+|---|---|---|
+| failure | hated, poor, ill-governed, at war, hungry: the state stops working. Institutions, taxes, army and output drop, regions may leave; order returns with 10% a year | 0.25 in the first year, about a dozen in 35 years as since 1990 |
+| union | joins a bigger country it trusts, is like, close to and poorer than; much likelier for one nation in two states (Korea, Romania and Moldova) and for one that empties | 0.055 a year at the start |
+| emptying | a few hundred people left: taken in by the closest | when it happens |
+| conquest | an army holds the whole country | rare |
+
+People, land, output, debts, beliefs and quarrels move over; the nation stays as an ethnic group that may want out again.
+
+**Limitations.** Unions are the weakest part: about ten cases since 1960 cannot pin down eleven weights. The list of
+one-nation pairs is made by hand. No restoration by great powers (Kuwait 1991), no governments in exile, no breakup of a giant into many at once
+(the Soviet Union), and how many end is a figure nothing can check:
+of the 200 countries of 2026, 5-9 are gone by 2126, 21-28 by 2226 and 57-65 by 2326 (3 worlds). By then mankind is down to about 2 billion and four
+in five countries have lost more than half of their people.
+
 ### 3.8 Optional narrative layer
 
 An LLM may later turn recorded events into prose. It receives only event records and state values and cannot write
@@ -742,18 +811,18 @@ from calendar boundary to boundary:
 1 Jan / Apr / Jul / Oct      economy.quarterly (oil price → TFP → domestic cycles → gaps → output, prices, debt)
                              → politics.quarterly (approval → legitimacy → unrest → elections → coups → uprisings
                                → regime categories) → chronicle.quarterly
-every 1 Jan                  demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly → poverty.yearly → finance.yearly
+every 1 Jan                  earth.yearly (climate → weather → harvests → food → disasters → epidemics)
+                             → demography.yearly (cohort step → migration → transition) → economy.yearly → education.yearly → poverty.yearly → finance.yearly
                              → religion.yearly (secularisation, indices) → diplomacy.yearly (UN position →
                                trust → which pairs get a crisis, sanctions, alliances → trade multipliers, sanction costs)
                              → leaders.yearly (deaths, handovers) → ethnic.yearly (inclusion, exclusion) → conflict.yearly (civil-war onsets)
                              → budgets.yearly (surprises, the army budget)
-                             → chronicle.yearly → history.record
+                             → chronicle.yearly → states.yearly (failure, union, emptying) → history.record
 ```
 
 Conflicts run monthly (cost ∝ wars under way). A **daily phase** and an **event queue** (priority queue keyed by day) for
 discrete happenings: elections on their constitutional dates, treaty expiries, scheduled summits, hazard-drawn events.
-Planned full order on a boundary: environment → demography → economy → politics → diplomacy → conflict →
-chronicle → history. Days without boundaries or queued events cost nothing.
+Days without boundaries or queued events cost nothing.
 
 **Determinism**: fixed iteration order; RNG streams per system; every country draws in index order regardless of
 state; no wall-clock or `Math.random` inside the engine. JS arithmetic is IEEE-754, but `Math.exp/log/pow` are not
@@ -762,7 +831,7 @@ and Chrome); a Rust/WASM core would make it cross-platform.
 
 **Rewind and branching**: rewind = rebuild from the baseline with the same seed and replay to the target day,
 re-applying recorded branch points and orders (`st.orders`) in the order they were given. A branch reseeds every stream at the current day. Replaying 300 years costs
-~1.5 s since Phase 2 (life tables are re-solved yearly); yearly snapshots as a replay cache are the next step if
+~24 s now (see §5); yearly snapshots as a replay cache are the next step if
 politics/conflict raise the cost further (the replay path stays authoritative).
 
 ---
@@ -773,11 +842,11 @@ Measured with `npm run bench` (Node 22, one core of a 2.1 GHz Xeon):
 
 | Measurement | Result |
 |---|---|
-| 300 simulated years, 200 countries | 3.9 s (13.0 ms / year); Phase 1 0.84, Phase 2 5.2, Phase 3a 7.3, Phase 3b 13.4 ms / year |
-| per year: demography / economy / politics / religion / diplomacy / conflict / chronicle | 3.5 / 0.9 / 1.0 / 0.02 / 5.1 / 1.6 / 0.2 ms |
-| scaling: 200 / 400 / 800 / 1600 entities | 15.6 / 36.2 / 67.3 / 126.8 ms per year (≈ linear) |
-| save (300 years of history and 80k events) | 327 ms, 15.6 MB JSON |
-| load / full replay of 300 years | 357 ms / 3.9 s |
+| 300 simulated years, 200 countries | 22 s (74 ms / year) on a slower machine than before, December 2026. On that same machine the version before the planet, migration and states took 74 ms over 50 years where this one takes 90: about 20% slower. Older figures: Phase 1 0.84, Phase 2 5.2, Phase 3b 13.4 ms / year |
+| per year: demography / economy / politics / religion / diplomacy / conflict / chronicle | 13.4 / 2.3 / 1.5 / 0.02 / 7.0 / 13.6 / 0.3 ms |
+| scaling: 200 / 400 / 800 entities | 68 / 133 / 296 ms per year (≈ linear) |
+| save (300 years of history and 55k events) | 303 ms, 15.5 MB JSON |
+| load / full replay of 300 years | 1.5 s / 24 s |
 | determinism, 3 runs | identical hashes |
 
 Demography dominates: each year every country re-solves two Siler parameters per sex (warm-started Newton with
@@ -846,12 +915,10 @@ licence compatibility to check), terrain/elevation rasters (Natural Earth / ETOP
 
 ## 8. Scientific and technical uncertainties
 
-1. **Long-run fertility.** Below-replacement fertility is the dominant long-run driver. With the default UN-WPP-style
-   recovery to 1.75, world population (seed 1) peaks at ≈ 10.25 bn in the 2080s and falls to ≈ 2.1 bn by 2324; with
-   recovery switched off (`fertilityPhase3.on = false`) and the measured fertility drift, it falls much further. Both are
-   scenarios, not forecasts; the parameter is exposed for that reason.
-2. **Growth over centuries.** Exogenous 1% frontier TFP growth compounds without limit. Endogenous technology
-   (Phase 5) and resource constraints are needed before multi-century economic outputs mean anything.
+1. **Long-run fertility.** The dominant long-run driver, and unknown. Fertility settles near 1.6 here with a wide spread per country; world
+   population peaks near 10 billion and falls to about 2 billion by 2326. The UN assumes a recovery to about 1.75 and lands higher in 2100.
+2. **Growth over centuries.** Growth depends on researchers, on how much harder ideas get and on a random wave of invention. The size of that wave
+   and the exponent decide the long run, and neither can be measured for the future. Nothing here knows about artificial intelligence.
 3. **Political behaviour is the least constrained component.** Utility parameters for actors cannot be measured
    directly; they must be calibrated to aggregate base rates (coups, wars, transitions), which are rare events — wide
    parameter uncertainty is unavoidable and must be reported.
@@ -864,12 +931,10 @@ licence compatibility to check), terrain/elevation rasters (Natural Earth / ETOP
    on demand is planned but its data quality varies widely.
 8. **Cross-sectional relationships used as dynamics** (income → fertility/longevity, institutions → technology
    absorption) are correlations; treating them as causal mechanisms is an explicit modelling assumption.
-9. **The model is over-confident.** In the 2000→2025 backtest 49% of actual GDP outcomes, 51% of democracy scores and
-   only 2-16% of the slow indicators fall inside the ensemble's 10-90% band: the stochastic shocks are far smaller than real history's wars, crises, pandemics and
-   policy changes. Phase 3/4 mechanisms should widen the spread; until then single timelines understate uncertainty.
-10. **Growth parameters.** The backtest overshot real GDP growth by ~12-15% (median) before calibration and crises, by 4% now;
-   halving catch-up speed or frontier growth removes the bias (sensitivity table). Part of the overshoot is the absence
-   of crises; the rest is a calibration question for Phase 6, deliberately not tuned on this backtest.
+9. **The model is over-confident.** In the 2000→2025 backtest 48% of actual GDP outcomes, 29% of populations (7% before
+   December 2026) and 47% of democracy scores fall inside the ensemble's 10-90% band, where 80% should: single timelines understate uncertainty.
+10. **Growth is not forecast.** The typical GDP error 2000→2025 is 28.9%; "everybody grows like the world" gets 26.4%. The biggest misses are the
+   post-Soviet recoveries, China, commodity booms, Myanmar and Venezuela: policy and luck the model does not contain.
 11. **Political parameters are weakly identified.** The politics weights reproduce aggregate base rates but many
    combinations would; the backtest shows the model does not beat persistence for democracy. Political outcomes
    should be read as plausible distributions, never as forecasts for a given country.

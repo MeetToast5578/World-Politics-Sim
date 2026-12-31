@@ -317,6 +317,9 @@ the amounts in published studies.
 
 ### Energy, climate, disasters and disease
 
+*Built in December 2026, in a simpler form, along with migration, ageing and states that end: see DESIGN.md §3.1, §3.7 and §3.16. Energy
+is still open.*
+
 **Today:** none of it exists, except an oil price that wanders at random.
 
 **What we'd build**
