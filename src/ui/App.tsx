@@ -19,13 +19,14 @@ const SPEEDS: [string, number, string][] = [
   ['Fast', 3652, 'Ten years per second'], ['Fastest', 18262, 'Fifty years per second'],
 ];
 // news ripple colours by kind: fighting red, upheaval orange, politics and diplomacy blue, peace green, economy purple
-const PING_COLORS = { war: 'rgba(192,67,47,ALPHA)', upheaval: 'rgba(214,124,40,ALPHA)', politics: 'rgba(46,109,180,ALPHA)', peace: 'rgba(59,139,90,ALPHA)', economy: 'rgba(122,91,181,ALPHA)', other: 'rgba(90,100,110,ALPHA)' };
+const PING_COLORS = { war: 'rgba(192,67,47,ALPHA)', upheaval: 'rgba(214,124,40,ALPHA)', politics: 'rgba(46,109,180,ALPHA)', peace: 'rgba(59,139,90,ALPHA)', economy: 'rgba(122,91,181,ALPHA)', planet: 'rgba(140,100,60,ALPHA)', other: 'rgba(90,100,110,ALPHA)' };
 function pingKind(k: string): keyof typeof PING_COLORS {
-  if (/^(war_|territory_|nuclear|civil_war_started|civil_war_escalated|regime_imposed|independence)/.test(k)) return 'war';
-  if (/^(ceasefire|peace_deal|conflict_faded|civil_war_won|autonomy_won)/.test(k)) return 'peace';
-  if (/^(coup|revolution|regime_overthrown|rebels_won|protests|government_collapse|autocratization)/.test(k)) return 'upheaval';
-  if (/^(election|democratization|elections_restored|alliance|sanctions|un_sanctions|diplomatic|crisis_|org_)/.test(k)) return 'politics';
+  if (/^(war_|territory_|nuclear|civil_war_started|civil_war_escalated|regime_imposed|independence|conquered)/.test(k)) return 'war';
+  if (/^(ceasefire|state_restored|famine_over|peace_deal|conflict_faded|civil_war_won|autonomy_won)/.test(k)) return 'peace';
+  if (/^(coup|famine$|state_failed|revolution|regime_overthrown|rebels_won|protests|government_collapse|autocratization)/.test(k)) return 'upheaval';
+  if (/^(election|union|democratization|elections_restored|alliance|sanctions|un_sanctions|diplomatic|crisis_|org_)/.test(k)) return 'politics';
   if (/^(recession|sovereign|oil|inflation|gdp_rank|debt)/.test(k)) return 'economy';
+  if (/^(earthquake|hurricane|flood|eruption|harvest|pandemic)/.test(k)) return 'planet';
   return 'other';
 }
 const randomSeed = () => Math.floor(Math.random() * 1e9);
@@ -47,6 +48,7 @@ export function App() {
   const [welcome, setWelcome] = useState(() => !readFlag());
   const [busy, setBusy] = useState(false);
   const [seedInput, setSeedInput] = useState('');
+  const [query, setQuery] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   const pendingSave = useRef<'file' | 'quick'>('quick');
@@ -94,8 +96,10 @@ export function App() {
   const baseline = useMemo(() => (baseline0 && extra.current.length ? { ...baseline0, countries: [...baseline0.countries, ...extra.current] } : baseline0), [baseline0, extraKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = useCallback((c: number) => baseline?.countries[c]?.name ?? '?', [baseline]);
   nameRef.current = name;
-  const groupNames = useMemo(() => (baseline0 ? baseline0.countries.flatMap((c) => (c.groups ?? []).map((g) => g.name)) : []), [baseline0]); // same order as the engine's groups
-  const news = useMemo(() => ({ org: (o: number) => baseline?.meta.organisations[o]?.name ?? '?', party: (c: number) => baseline?.countries[c]?.rulingParty?.name, group: (g: number) => groupNames[g] ?? 'A group', leader: (c: number) => baseline?.countries[c]?.leader?.name,
+  const groups0 = useRef<string[]>([]);
+  if (frame?.groupNames) groups0.current = frame.groupNames;
+  const groupNames = groups0.current;
+  const news = useMemo(() => ({ org: (o: number) => baseline?.meta.organisations[o]?.name ?? '?', party: (c: number) => baseline?.countries[c]?.rulingParty?.name, group: (g: number) => groupNames[g] ?? 'A group', province: (i: number) => baseline?.provinces[i]?.name, leader: (c: number) => baseline?.countries[c]?.leader?.name,
     dispute: (a: number, c: number) => baseline?.meta.diplomacy.disputes.find((d) => [d.a, d.b].every((id) => id === baseline.countries[a]?.id || id === baseline.countries[c]?.id))?.over }), [baseline, groupNames]);
   newsRef.current = news;
   // provinces with their current owners (the worker sends owners only when they change)
@@ -124,7 +128,8 @@ export function App() {
   const labels = useMemo<MapLabel[]>(() => {
     if (!baseline) return [];
     const P = baseline.provinces;
-    return baseline.countries.map((c, k) => {
+    return baseline.countries.flatMap((c, k) => {
+      if ((frame?.into[k] ?? -1) >= 0) return []; // it no longer exists
       let ids = P.map((_, i) => i).filter((i) => P[i].region === c.id);
       if (!ids.length) ids = P.map((_, i) => i).filter((i) => owners.current[i] === k); // a new state: the provinces it holds
       if (!ids.length) ids = P.map((_, i) => i).filter((i) => c.regions.includes(P[i].region));
@@ -138,6 +143,10 @@ export function App() {
     }).sort((a, b) => b.pop - a.pop);
   }, [baseline, ownerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const pings = useRef<Ping[]>([]);
+
+  // the page of a country that ended becomes the page of the one that took it in
+  const heir = frame && selected !== null ? frame.into[selected] ?? -1 : -1;
+  useEffect(() => { if (heir >= 0) { setMessage(`${nameRef.current(selected!)} no longer exists.`); setSelected(heir); } }, [heir]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mode = MAP_MODES.find((m) => m.id === modeId)!;
   const modeActive = !mode.needsSelection || selected !== null;
@@ -188,6 +197,9 @@ export function App() {
               onClick={() => { setSpeed(v); send({ type: 'speed', daysPerSecond: v }); }}>{l}</button>
           ))}
         </div>
+        <input className="search" type="search" list="countries" placeholder="Find a country" aria-label="Find a country" value={query}
+          onChange={(e) => { const q = e.target.value, c = baseline.countries.findIndex((x, i) => frame.into[i] < 0 && x.name.toLowerCase() === q.trim().toLowerCase()); if (c >= 0) { setSelected(c); setQuery(''); } else setQuery(q); }} />
+        <datalist id="countries">{baseline.countries.map((c, i) => (frame.into[i] < 0 ? <option key={c.id} value={c.name} /> : null))}</datalist>
         <details className="menu" ref={menu}>
           <summary>Menu</summary>
           <div className="menu-pop">
@@ -241,9 +253,9 @@ export function App() {
               <div className="welcome" role="dialog" aria-labelledby="welcome-title">
                 <h2 id="welcome-title">Watch history happen</h2>
                 <p>This is the world as it really was at the end of 2025, built from public data on every country’s people, economy, politics, religion and alliances.</p>
-                <p>Press Play and the simulation takes over. Elections, recessions, coups, sanctions and new alliances all come out of the model; none of it is scripted.</p>
+                <p>Press Play and the simulation takes over. Elections, harvests, wars, coups and the end of whole countries all come out of the model; none of it is scripted.</p>
                 <ul>
-                  <li>Click a country to see what is happening there.</li>
+                  <li>Click a country to see what is happening there, or to govern it yourself.</li>
                   <li>Use the buttons above the map to colour it by wealth, democracy, unrest and more.</li>
                   <li>Click the bar at the bottom to go back to an earlier year.</li>
                 </ul>
@@ -276,7 +288,8 @@ export function App() {
         <aside className="side" aria-label={frame.detail && selected !== null ? 'Country' : 'World'}>
           {frame.detail && selected !== null
             ? <CountryPanel key={selected} baseline={baseline} detail={frame.detail} events={events.current} name={name} ctx={news} weight={weight}
-                coupRisk={frame.metrics.coupRisk[selected]} wars={frame.wars} crises={frame.crises} startDay={frame.startDay} onSelect={setSelected} onClose={() => setSelected(null)} />
+                coupRisk={frame.metrics.coupRisk[selected]} wars={frame.wars} crises={frame.crises} startDay={frame.startDay} onSelect={setSelected} onClose={() => setSelected(null)}
+                player={frame.player} onOrder={(action) => send({ type: 'order', action })} />
             : <WorldPanel frame={frame} events={events.current} name={name} news={news} weight={weight} onSelect={setSelected} />}
         </aside>
       </main>

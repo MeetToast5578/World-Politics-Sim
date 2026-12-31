@@ -1,5 +1,6 @@
 // Messages between the UI thread and the simulation worker. The worker owns the only Simulation instance.
-import type { SimEvent } from '../engine/state';
+import type { Action, SimEvent } from '../engine/state';
+import type { Offer } from '../engine/actions';
 import type { BaselineCountry } from '../engine/types';
 import type { BudgetPlan } from '../engine/systems/budget';
 
@@ -14,6 +15,7 @@ export type ToWorker =
   | { type: 'select'; c: number | null }
   | { type: 'rewind'; day: number }
   | { type: 'branch'; seed: number }
+  | { type: 'order'; action: Action }
   | { type: 'save' }
   | { type: 'load'; json: string };
 
@@ -27,6 +29,7 @@ export interface CountryDetail {
   orgs: number[];                         // membership per baseline.meta.organisations: 0 none, 1 member, 2 suspended, 3 former
   refugees: { from: { c: number; n: number }[]; living: { c: number; n: number }[] }; // refugees from here by host; refugees here by origin; largest first
   budget: BudgetPlan;                     // public money and what the government is doing about it
+  offers: Offer[];                        // what the player can do here
   groups: { i: number; name: string; size: number; status: number; aut: number }[]; // ethnic groups living there now (EPR), largest first
   diplomacy: {
     treaties: { label: string; members: number; since: number }[];
@@ -58,6 +61,11 @@ export interface Frame {
   branches: { day: number; seed: number }[];
   metrics: Record<string, number[]>; // map mode -> value per country
   world: { pop: number; gdp: number; old: number; oil: number; events: number; years: number[]; popSeries: number[]; gdpSeries: number[] };
+  /** the planet (engine/systems/earth.ts): °C above 1850-1900, m of sea above the start, Gt CO2 a year, El Niño index, food price
+   *  against normal, world stores in days, people without enough to eat */
+  planet: { warming: number; sea: number; emitted: number; enso: number; foodPrice: number; foodDays: number; hungry: number };
+  player: number;       // country the user decides for, -1 if none
+  into: number[];       // per country: who took it in when it ended (country index), -1 while it exists
   blocLabels: string[]; // labels of multilateral defence treaties, index = metrics.bloc value
   wars: WarInfo[];
   crises: CrisisInfo[];
@@ -66,6 +74,8 @@ export interface Frame {
   ownerVersion: number;
   /** countries born during the run (appended to the baseline's), sent when their number changed (null otherwise) */
   extraCountries: BaselineCountry[] | null;
+  /** names of the ethnic groups in the engine's order, sent when their number changed (null otherwise) */
+  groupNames: string[] | null;
   newEvents: SimEvent[];
   resetEvents: boolean; // true: newEvents is the full list (after load / rewind / restart)
   detail: CountryDetail | null;

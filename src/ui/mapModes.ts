@@ -38,6 +38,10 @@ export const MAP_MODES: MapMode[] = [
   { id: 'agri', label: 'Farming economy', group: 'Economy', kind: 'sequential', metric: 'agri', fmt: (v) => fmtPct(v), about: 'Share of the economy in agriculture.', low: 'Little farming', high: 'Mostly farming' },
   { id: 'oilExp', label: 'Who gains from oil', group: 'Economy', kind: 'diverging', metric: 'oilExp', fmt: (v) => fmtPct(v, 1), about: 'Whether a higher oil price helps (oil and gas exporters) or hurts (energy importers).', low: 'Hurt', high: 'Helped' },
 
+  { id: 'hunger', label: 'Hunger', group: 'Planet', kind: 'sequential', metric: 'hunger', fmt: (v) => fmtPct(v), about: 'Share of a bare diet that people go without. Famines come from failed harvests, high prices, poverty and, most of all, war.', low: 'Everyone fed', high: 'Famine' },
+  { id: 'harvest', label: 'This year’s harvest', group: 'Planet', kind: 'sequential', metric: 'harvest', fmt: (v) => fmtPct(v), about: 'The last harvest compared with a normal one: rain, El Niño, heat, eruptions and war decide it.', low: 'Failed', high: 'Good' },
+  { id: 'ownFood', label: 'Feeding itself', group: 'Planet', kind: 'sequential', metric: 'ownFood', fmt: (v) => fmtPct(v), about: 'How much of the food a country eats grows in its own fields. Above 100% it sells to others.', low: 'Buys its food', high: 'Sells food' },
+
   { id: 'tfr', label: 'Children per woman', group: 'People', kind: 'sequential', metric: 'tfr', fmt: (v) => v.toFixed(1), about: 'Average number of children a woman has. About 2.1 keeps a population stable.', low: 'Few', high: 'Many' },
   { id: 'lifeExp', label: 'Life expectancy', group: 'People', kind: 'sequential', metric: 'lifeExp', fmt: (v) => `${v.toFixed(0)} years`, about: 'How long a newborn can expect to live.', low: 'Shorter', high: 'Longer' },
   { id: 'old', label: 'Ageing', group: 'People', kind: 'sequential', metric: 'old', fmt: (v) => fmtPct(v), about: 'Share of people aged 65 or older.', low: 'Young', high: 'Old' },

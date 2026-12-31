@@ -79,6 +79,8 @@ button.play:hover:not(:disabled) { background: #245a96; border-color: #245a96; }
 .welcome ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .welcome .row { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
 
+.search { border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 10px; width: 170px; }
+
 /* reading panel */
 .side { background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; min-height: 0; }
 .panel { padding: 20px 22px 28px; }
@@ -130,6 +132,16 @@ button.close { border: none; font-size: 18px; color: var(--muted); padding: 4px 
 .bars li b { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 .sectors { display: flex; height: 14px; border-radius: 7px; overflow: hidden; margin: 16px 0 6px; }
 .sectors .agri { background: #8fc49a; } .sectors .ind { background: #e2b46b; } .sectors .serv { background: #7fa7cf; }
+
+/* orders and the planet */
+.orders { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.orders p { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.orders details { margin-top: 10px; }
+.orders ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.orders li button { width: 100%; text-align: left; font-size: 14px; }
+.orders li .fine { display: block; padding: 2px 12px 0; }
+.planet { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+.planet dt { color: var(--muted); } .planet dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 /* parliament */
 .parliament { display: flex; height: 18px; border-radius: 4px; overflow: hidden; gap: 2px; margin: 8px 0 6px; }

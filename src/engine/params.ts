@@ -271,8 +271,9 @@ export const DEFAULT_PARAMS = {
     /** Eruptions a year: magnitude 7 one in 600, 6 one in 100 (Cassidy & Mani 2022), and the harvest they cost at first. */
     volcano: { huge: 1 / 600, big: 0.01, hugeHarvest: 0.15, bigHarvest: 0.02 },
     /** Epidemics: a year's chance of one that kills more than `least` of mankind, and the tail (Marani et al. 2021: 0.71): 1.1% a
-     *  year for one like COVID-19 (0.3%), 0.25% for one like 1918 (2.5%). output: lost in the first year (COVID-19: 6% below trend). */
-    disease: { perYear: 0.04, least: 0.0005, tail: 0.71, most: 0.1, spread: 0.7, output: 0.08 },
+     *  year for one like COVID-19 (0.3%), 0.25% for one like 1918 (2.5%). most: nothing since the Black Death took more
+     *  than about a twentieth of mankind. output: lost in the first year (COVID-19: 6% below trend). */
+    disease: { perYear: 0.04, least: 0.0005, tail: 0.71, most: 0.05, spread: 0.7, output: 0.08 },
     /** quake.reach: log10 km² badly shaken per magnitude, reach0 at 6.5; deaths: share of those people at $3,000 a head, falling
      *  with income^wealth (Kahn 2005 finds the poor die far more). storm, flood: share of capital and people lost in a province
      *  hit, at the median. warmer: more per °C. Set to EM-DAT since 2000: storms cost about 0.1% of world output and 10,000 lives a year,
