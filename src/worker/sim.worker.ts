@@ -23,7 +23,7 @@ let sentEvents = 0;
 let resetEvents = true;
 let carry = 0; // fractional days not yet simulated
 let msPerSimYear = 0;
-let lastOwners = '', ownerVersion = 0, sentExtra = -1, sentGroups = -1;
+let lastOwners = '', ownerVersion = 0, sentExtra = -1, sentGroups = -1, sentWeather = NaN;
 const TICK_MS = 50;
 
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
@@ -133,6 +133,7 @@ function frame(): Frame {
     wars: st.wars.map((w) => ({ id: w.id, kind: w.kind, a: w.a, b: w.b, loc: w.loc, start: w.start, goal: w.goal, name: w.name, deaths: w.deaths, rate: w.rate, score: w.score, occ: w.occ, held: w.held })),
     crises: st.crises.filter((k) => k.level > 0).map((k) => ({ id: k.id, a: k.a, b: k.b, level: k.level, start: k.start, over: k.over, back: k.back, danger: warChance(st, sim.params, sim.cnet, sim.pairs, k)[k.level - 1] })),
     ...owners(),
+    weather: (() => { const k = st.weather.reduce((a, x) => a + x, 0); if (k === sentWeather && !resetEvents) return null; sentWeather = k; return Array.from(st.weather, (x) => x - 1); })(),
     extraCountries: (() => { const k = sim.baseline.countries.length - baseline.countries.length; if (k === sentExtra && !resetEvents) return null; sentExtra = k; return sim.baseline.countries.slice(baseline.countries.length); })(),
     groupNames: (() => { if (st.groups.length === sentGroups && !resetEvents) return null; sentGroups = st.groups.length; return st.groups.map((g) => g.name); })(),
     newEvents, resetEvents, detail: null, perf: { msPerSimYear },

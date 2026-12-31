@@ -7,7 +7,7 @@
 //    follows its own trend of the previous ten years (data), and then moves with expected years of school ~15 years
 //    earlier (eduPipe). Adults' learning (learnAdult) is replaced the same way.
 // Effects (elsewhere): human capital in production h = exp(φ · years · learning/625) (learning-adjusted years, World Bank
-// Human Capital Index); lower fertility, a higher long-run democracy level and lower civil-war risk with more schooling.
+// Human Capital Index); lower fertility and lower civil-war risk with more schooling.
 import type { Baseline } from '../types';
 import type { Params } from '../params';
 import { AGES, cohortIndex, type WorldState } from '../state';

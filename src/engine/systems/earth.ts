@@ -2,8 +2,10 @@
 //
 // Climate    every economy emits CO2 per unit of output; how fast that falls is uncertain and drawn once per world. The
 //            world warms in proportion to everything emitted so far (TCRE), and the sea rises faster the warmer it is.
-// Weather    El Niño and La Niña swing by themselves (AR(2) fitted to NOAA's index since 1950). Each country's harvest
-//            swings with them and with its own weather, as much as FAO recorded there since 1975; neighbours share part of it.
+// Weather    El Niño and La Niña swing by themselves (AR(2) fitted to NOAA's index since 1950). Every province has its own weather, alike
+//            nearby and unrelated beyond 1500 km, as rain has been since 1950 (CRU). A country's harvest is what its provinces bring in,
+//            and swings as much as FAO recorded there since 1975. Farmers whose fields fail lose food and income even in a
+//            country that has enough (Sen 1981), and rivers flood where it is wettest.
 // Food       a country grows what its fields can give (land × warmth × water × know-how) and needs more per person as it
 //            gets richer. What it lacks it buys, if it can pay. World stocks set the price: a bad year empties them and
 //            prices jump, which makes farmers plant more. Whoever cannot grow, buy or be given enough goes hungry: people
@@ -13,7 +15,7 @@
 //            with warming); floods anywhere. What they destroy depends on how many live there and how rich they are.
 // Rare       giant eruptions cool the world for two years; new diseases follow the heavy tail of 400 years of epidemics.
 // Sea        eats into coasts lower than 5 m, unless the country can afford to defend them.
-// Not modelled: weather below the level of a country, soil loss, fish, forests, tipping points, extinctions, geoengineering.
+// Not modelled: seasons, soil loss, fish, forests, tipping points, extinctions, geoengineering.
 import type { Baseline } from '../types';
 import type { Params } from '../params';
 import type { Rng } from '../rng';
@@ -51,6 +53,32 @@ export const heatOnWork = (p: Params, temp: number) => -clamp(p.earth.workHeat *
 const potential = (p: Params, e: { arable: number; temp: number; water: number }) =>
   e.arable * p.earth.bestYield * clamp((e.temp + 5) / 15, 0.35, 1) * (e.water > 1 ? 0.5 : 1);
 
+// --- the weather map. Two layers of random numbers at points spread evenly over the globe, 250 and 500 km apart, each smoothed: together
+// places are as alike as measured (alikeAt in scripts/build-earth.mjs). Where the points are never changes, so it is worked out once.
+const maps = new WeakMap<object, { at: Int32Array; w: Float64Array; from: Int32Array; points: number }>();
+function weatherMap(b: Baseline) {
+  const known = maps.get(b.provinces); if (known) return known;
+  const xyz = (lon: number, lat: number) => { const r = Math.PI / 180, k = Math.cos(lat * r); return [k * Math.cos(lon * r), k * Math.sin(lon * r), Math.sin(lat * r)]; };
+  const P = b.provinces.map((p) => xyz(p.centroid[0], p.centroid[1])), mine: [number, number][][] = P.map(() => []); let points = 0;
+  for (const [n, reach] of [[8000, 200], [2000, 700]]) {
+    const near: [number, number][][] = P.map(() => []), s2 = (reach / Math.SQRT2 / 6371) ** 2;
+    for (let k = 0; k < n; k++) {
+      const z = 1 - (2 * k + 1) / n, r = Math.sqrt(1 - z * z), a = k * Math.PI * (3 - Math.sqrt(5)), x = r * Math.cos(a), y = r * Math.sin(a); let used = false;
+      for (let i = 0; i < P.length; i++) { const d2 = 2 - 2 * (x * P[i][0] + y * P[i][1] + z * P[i][2]); if (d2 < 9 * s2) { near[i].push([points, Math.exp(-d2 / (2 * s2))]); used = true; } }
+      if (used) points++; // points over the open sea touch nothing
+    }
+    near.forEach((q, i) => { const norm = Math.sqrt(2 * q.reduce((s, [, w]) => s + w * w, 0)); for (const [k, w] of q) mine[i].push([k, w / norm]); });
+  }
+  const from = Int32Array.from({ length: P.length + 1 }, () => 0); mine.forEach((q, i) => { from[i + 1] = from[i] + q.length; });
+  const m = { at: Int32Array.from(mine.flat(), (q) => q[0]), w: Float64Array.from(mine.flat(), (q) => q[1]), from, points };
+  maps.set(b.provinces, m); return m;
+}
+/** This year's weather of every province: standard normal, above 0 good for the fields and wet. */
+export function drawWeather(b: Baseline, rng: Rng): Float64Array {
+  const m = weatherMap(b), z = Float64Array.from({ length: m.points }, () => rng.normal());
+  return Float64Array.from({ length: b.provinces.length }, (_, i) => { let s = 0; for (let k = m.from[i]; k < m.from[i + 1]; k++) s += m.w[k] * z[m.at[k]]; return s; });
+}
+
 /** Mcal a country grows this year, and needs. */
 export const harvested = (st: WorldState, c: number) => st.f.foodCap[c] * st.f.harvest[c];
 export const needed = (st: WorldState, c: number) => (st.f.foodNeed[c] * 365 * totalPop(st, c)) / 1000;
@@ -60,7 +88,7 @@ export function initEarth(st: WorldState, b: Baseline, p: Params, rng: Rng): voi
   b.countries.forEach((bc, c) => {
     const e = bc.earth;
     if (!e) throw new Error(`baseline: ${bc.id} has no earth data (npm run data:earth)`);
-    f.temp[c] = e.temp; f.low[c] = e.low; f.harvestSd[c] = e.sd * E.diverse; f.nino[c] = e.nino; f.dry[c] = e.water > 1 ? 1 : 0;
+    f.temp[c] = e.temp; f.low[c] = e.low; f.dry[c] = e.water > 1 ? 1 : 0;
     f.foodNeed[c] = f.foodNeed0[c] = e.need; f.harvest[c] = 1;
     f.foodCap[c] = (e.grown * 365 * totalPop(st, c)) / 1000;
     f.foodPot[c] = Math.max(1.15 * f.foodCap[c], potential(p, e));
@@ -113,22 +141,29 @@ export function earthYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, pr
     g.dim += huge ? E.volcano.hugeHarvest : E.volcano.bigHarvest;
     if (c >= 0) { cull(st, c, Math.min(0.02, ((huge ? 8e4 : 3e3) * (3000 / Math.max(1000, income[c])) ** 0.5) / totalPop(st, c)), 1); emit(st, { k: 'eruption', c, v: huge ? 7 : 6, x: { province: at } }); }
   }
-  const areas = new Map<string, number>(), hot = g.warming - g.warming0;
-  const spread = 1 + E.wilder * hot;
-  for (const bc of b.countries) if (!areas.has(bc.wbRegion)) areas.set(bc.wbRegion, rng.normal());
+  const hot = g.warming - g.warming0, spread = E.diverse * (1 + E.wilder * hot), sky = drawWeather(b, rng);
+  const fields = new Float64Array(n), crop = new Float64Array(n), failed = new Float64Array(n), driest = new Int32Array(n).fill(-1);
+  f.nino.fill(0);
+  for (let i = 0; i < b.provinces.length; i++) {
+    const pr = b.provinces[i], c = st.provinceOwner[i], sd = pr.swing! * spread;
+    st.weather[i] = Math.exp(sd * sky[i] - (sd * sd) / 2 + pr.nino! * oni);
+    if (c < 0) continue;
+    fields[c] += pr.farm!; crop[c] += pr.farm! * st.weather[i]; f.nino[c] += pr.farm! * pr.nino! * oni;
+    if (st.weather[i] < E.fail) { failed[c] += pr.farm!; if (driest[c] < 0 || pr.farm! * (1 - st.weather[i]) > b.provinces[driest[c]].farm! * (1 - st.weather[driest[c]])) driest[c] = i; }
+  }
   for (let c = 0; c < n; c++) {
-    const own = rng.normal(), shared = areas.get(b.countries[c].wbRegion)!;
-    const adapted = 1 - 0.5 * f.absorb[c];
-    const x = f.nino[c] * oni + f.harvestSd[c] * spread * (Math.sqrt(E.shared) * shared + Math.sqrt(1 - E.shared) * own)
-      + heatOnFields(p, f.temp[c]) * hot * adapted - g.dim - E.war * Math.max(0, f.warLoad[c] - f.warLoad0[c]);
+    const adapted = 1 - 0.5 * f.absorb[c], weather = fields[c] > 0 ? crop[c] / fields[c] : 1;
+    f.nino[c] = fields[c] > 0 ? f.nino[c] / fields[c] : 0;
+    f.parched[c] = fields[c] > 0 ? (f.agriShare[c] ** 0.7 * failed[c]) / fields[c] : 0; // where farms make a tenth of output a fifth of the people live off them
+    const x = Math.log(weather) + heatOnFields(p, f.temp[c]) * hot * adapted - g.dim - E.war * Math.max(0, f.warLoad[c] - f.warLoad0[c]);
     f.harvestPrev[c] = f.harvest[c];
     f.harvest[c] = clamp(Math.exp(x), 0.2, 1.6);
     f.A[c] *= Math.exp(heatOnWork(p, f.temp[c]) * warmer * adapted);
   }
   g.dim *= 0.5;
 
-  food(st, p, income);
-  hazards(st, b, p, rng, income, provinces);
+  food(st, p, income, failed.map((x, c) => (fields[c] > 0 ? x / fields[c] : 0)), driest);
+  hazards(st, b, p, rng, income, provinces, sky);
   epidemic(st, p, rng, income);
 
   // --- the sea: land lost for good, less where dikes can be paid for
@@ -145,7 +180,7 @@ export function earthYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, pr
 }
 
 /** Harvests, world stocks and prices, who can buy, who goes hungry, and what farmers do next. */
-function food(st: WorldState, p: Params, income: Float64Array): void {
+function food(st: WorldState, p: Params, income: Float64Array, failed: Float64Array, driest: Int32Array): void {
   const f = st.f, g = st.g, E = p.earth, n = st.n;
   for (let c = 0; c < n; c++) {
     if (!(income[c] > 0)) continue;
@@ -172,13 +207,16 @@ function food(st: WorldState, p: Params, income: Float64Array): void {
     f.foodBill[c] = ((own - need * eaten) * price) / f.gdp[c]; // > 0: it sells
     // relief ships sail when people starve; today they fail where fighters stop them (de Waal 2018) or the world itself has nothing
     const relief = E.relief * Math.max(0, bare - own - buys) * reach * reach * (1 - Math.min(1, short * 5));
-    const hunger = clamp(1 - (own + buys + relief) / bare, 0, 0.8), was = f.hunger[c];
+    // whose own fields fail and who has no savings goes without, however full the shops are elsewhere; relief finds most of them in peace
+    const stranded = E.stranded * f.parched[c] * clamp(1.2 - income[c] / 5000, 0, 1) * (1 - E.relief * reach * reach);
+    const hunger = clamp(1 - Math.min(1, (own + buys + relief) / bare) * (1 - stranded), 0, 0.8), was = f.hunger[c];
     f.hunger[c] = hunger;
     const dead = cull(st, c, Math.min(0.15, E.famine * hunger * hunger), 3);
     const lvl = `famine:${c}`;
     if (hunger > 0.12 && !st.milestones[lvl]) { st.milestones[lvl] = 1; emit(st, { k: 'famine', c, v: dead, x: { hunger, harvest: f.harvest[c], price: Math.exp(g.foodPrice), war: f.warLoad[c], own: own / need } }); }
     else if (hunger < 0.03 && st.milestones[lvl]) { delete st.milestones[lvl]; emit(st, { k: 'famine_over', c }); }
-    else if (f.harvest[c] < 0.72 * f.harvestPrev[c] && f.agriShare[c] > 0.05 && was < 0.12) emit(st, { k: 'harvest_failed', c, v: 1 - f.harvest[c] / f.harvestPrev[c], x: { nino: f.nino[c] * g.enso, agri: f.agriShare[c] } });
+    else if (f.harvest[c] < 0.72 * f.harvestPrev[c] && f.agriShare[c] > 0.05 && was < 0.12) emit(st, { k: 'harvest_failed', c, v: 1 - f.harvest[c] / f.harvestPrev[c], x: { nino: f.nino[c], agri: f.agriShare[c], province: driest[c] } });
+    else if (failed[c] > E.drought && f.parched[c] > 0.05) emit(st, { k: 'drought', c, v: failed[c], x: { province: driest[c], left: st.weather[driest[c]], people: f.parched[c] * totalPop(st, c), nino: f.nino[c] } });
     // farmers: know-how spreads, high prices make them plant more, the closer to what the land can give the harder it gets
     f.foodPot[c] *= Math.exp(E.seeds - (f.dry[c] ? E.wells : 0));
     const room = Math.log(f.foodPot[c] / f.foodCap[c]);
@@ -194,7 +232,7 @@ function pickProvince(b: Baseline, u: number): number {
 }
 
 /** Earthquakes where they happen; hurricanes and floods where they strike. Every province draws the same numbers every year. */
-function hazards(st: WorldState, b: Baseline, p: Params, rng: Rng, income: Float64Array, provinces: (c: number) => number[]): void {
+function hazards(st: WorldState, b: Baseline, p: Params, rng: Rng, income: Float64Array, provinces: (c: number) => number[], sky: Float64Array): void {
   const f = st.f, H = p.earth.hazards, n = st.n, hot = st.g.warming - st.g.warming0;
   const share = new Float64Array(b.provinces.length);
   for (let c = 0; c < n; c++) { const own = provinces(c); let W = 0; for (const i of own) W += b.provinces[i].pop; for (const i of own) share[i] = W > 0 ? b.provinces[i].pop / W : 1 / own.length; }
@@ -212,7 +250,7 @@ function hazards(st: WorldState, b: Baseline, p: Params, rng: Rng, income: Float
       cull(st, c, dead / totalPop(st, c), 1); f.K[c] *= 1 - lost;
       if (dead > 1500 || lost > 0.01) emit(st, { k: 'earthquake', c, v: dead, x: { magnitude: m, province: i, capital: lost } });
     }
-    for (const [k, u, rate] of [['storm', uS, pr.storm! * (1 + H.storm.warmer * hot)], ['flood', uF, H.flood.rate * (1 + H.flood.warmer * hot)]] as const)
+    for (const [k, u, rate] of [['storm', uS, pr.storm! * (1 + H.storm.warmer * hot)], ['flood', uF, H.flood.rate * (1 + H.flood.warmer * hot) * Math.exp(H.flood.wet * sky[i] - H.flood.wet ** 2 / 2)]] as const)
       if (u < 1 - Math.exp(-rate)) { sum[k][c] += share[i]; if (worst[k][c] < 0 || share[worst[k][c]] < share[i]) worst[k][c] = i; }
   }
   for (const k of ['storm', 'flood'] as const) for (let c = 0; c < n; c++) {

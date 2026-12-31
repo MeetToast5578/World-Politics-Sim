@@ -31,7 +31,7 @@ export function saveWorld(sim: Simulation): string {
     cohorts: f64(st.cohorts), g: st.g, religion: f64(st.religion), treaties: st.treaties, wars: st.wars, crises: st.crises, refugees: st.refugees, newStates: st.newStates, groups: st.groups,
     nOrg: st.nOrg, orgIds: st.orgIds, orgMember: Array.from(st.orgMember), orgMember0: Array.from(st.orgMember0),
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, f64(st.pair[k])])),
-    regionOwner: Array.from(st.regionOwner), provinceOwner: Array.from(st.provinceOwner),
+    regionOwner: Array.from(st.regionOwner), provinceOwner: Array.from(st.provinceOwner), weather: f64(st.weather),
     rng: Object.fromEntries(Object.entries(st.rng).map(([k, v]) => [k, Array.from(v)])),
     branches: st.branches, orders: st.orders, events: st.events, milestones: st.milestones,
     history: { years: st.history.years, data: Object.fromEntries(HIST_FIELDS.map((k) => [k, f32(st.history.data[k])])) },
@@ -63,7 +63,7 @@ export function loadWorld(baseline: Baseline, json: string): Simulation {
       if (a.length !== sim.pairs.i.length) throw new Error(`Corrupt save: pair field ${k}`);
       return [k, a];
     })) as Record<PairField, Float64Array>,
-    regionOwner: Int16Array.from(s.regionOwner), provinceOwner: Int16Array.from(s.provinceOwner),
+    regionOwner: Int16Array.from(s.regionOwner), provinceOwner: Int16Array.from(s.provinceOwner), weather: new Float64Array(fromB64(s.weather).buffer),
     rng: Object.fromEntries(Object.entries(s.rng as Record<string, number[]>).map(([k, v]) => [k, Uint32Array.from(v)])),
     branches: s.branches, orders: s.orders, events: s.events, milestones: s.milestones,
     history: {

@@ -66,6 +66,8 @@ export interface BaselineProvince {
   id: string; name: string; region: string; pop: number; areaKm2: number; centroid: [number, number]; nb: number[];
   /** expected a year: earthquakes of magnitude 6.5 and above within 100 km, hurricanes passing over */
   quake?: number; storm?: number;
+  /** kcal a day its fields give in a normal year; s.d. of ln harvest by its own weather; ln harvest per °C of El Niño */
+  farm?: number; swing?: number; nino?: number;
 }
 
 export interface Baseline {

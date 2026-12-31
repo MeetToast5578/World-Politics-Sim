@@ -60,12 +60,12 @@ export const FIELDS = [
   'oldWork', 'old0', 'oldPrev', 'elder', 'elderCut', 'elderUsed', 'workPrev', 'peoplePrev', 'pop0', 'instResid',
   // the best income in living memory (ln GDP per person, fading), as people compare
   'best',
-  // the planet (systems/earth.ts): average temperature, share of people below 5 m, dry (uses more water than falls), swing of
-  // harvests and what one degree of El Niño does to them, this year's and last year's harvest (1 = normal); Mcal the fields give
+  // the planet (systems/earth.ts): average temperature, share of people below 5 m, dry (uses more water than falls), what
+  // El Niño did to this year's harvest (ln), this year's and last year's harvest (1 = normal), share of the people living off fields that failed; Mcal the fields give
   // in a normal year and could give at best; kcal a person needs a day (feed included) and at the start, income at the start;
   // share of GDP it can spend on food from abroad, net sales of food (share of GDP), share of a bare diet missing;
   // kg of CO2 per dollar; grief: share of the people lately killed by disasters, hunger, disease and war (fades in years)
-  'temp', 'low', 'dry', 'harvestSd', 'nino', 'harvest', 'harvestPrev', 'foodCap', 'foodPot', 'foodNeed', 'foodNeed0', 'incomeFood',
+  'temp', 'low', 'dry', 'nino', 'harvest', 'harvestPrev', 'parched', 'foodCap', 'foodPot', 'foodNeed', 'foodNeed0', 'incomeFood',
   'foodPay', 'foodBill', 'hunger', 'co2Int', 'grief',
   // the state itself (systems/states.ts): into: who took it in (country index + 1; 0: it exists); failed: years since it stopped working
   // (0: it works); popPeak: most people it ever had; men: men of 18 to 40
@@ -188,6 +188,7 @@ export interface WorldState {
   orgMember: Uint8Array;         // country × organisation: 0 none, 1 member, 2 suspended
   orgMember0: Uint8Array;        // the same at the start (effects are relative to it)
   regionOwner: Int16Array;       // map region (admin-0 unit) -> country index at the start (-1 = none)
+  weather: Float64Array;         // province -> what this year's weather made of its harvest (1 = normal)
   provinceOwner: Int16Array;     // province -> country index; territorial change edits this
   rng: Record<string, Uint32Array>;
   branches: { day: number; seed: number }[]; // reseeds applied during the timeline (replay honours them)
@@ -209,6 +210,7 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),
     provinceOwner: (() => { const ro = new Map(baseline.regions.map((r) => [r.id, r.owner == null ? -1 : idx.get(r.owner) ?? -1])); return Int16Array.from(baseline.provinces.map((p) => ro.get(p.region) ?? -1)); })(),
+    weather: new Float64Array(baseline.provinces.length).fill(1),
     rng: {}, branches: [], orders: [], events: [], history: { years: [], data: Object.fromEntries(HIST_FIELDS.map((k) => [k, []])) as any },
     milestones: {},
   };
@@ -242,7 +244,7 @@ export function cloneState(st: WorldState): WorldState {
     groups: st.groups.map((g) => ({ ...g, home: g.home.slice() })),
     orgIds: st.orgIds.slice(), orgMember: st.orgMember.slice(), orgMember0: st.orgMember0.slice(),
     regionOwner: st.regionOwner.slice(),
-    provinceOwner: st.provinceOwner.slice(),
+    provinceOwner: st.provinceOwner.slice(), weather: st.weather.slice(),
     rng: Object.fromEntries(Object.entries(st.rng).map(([k, v]) => [k, v.slice()])),
     branches: st.branches.map((b) => ({ ...b })), orders: st.orders.map((o) => ({ ...o })),
     events: st.events.map((e) => ({ ...e, x: e.x && { ...e.x } })),
@@ -270,6 +272,7 @@ export function hashState(st: WorldState): string {
   mix(st.orgMember); mix(st.orgMember0);
   mix(new Uint8Array(st.regionOwner.buffer));
   mix(new Uint8Array(st.provinceOwner.buffer));
+  mix(new Uint8Array(st.weather.buffer));
   for (const k of Object.keys(st.rng).sort()) mix(new Uint8Array(st.rng[k].buffer));
   mix(enc.encode(JSON.stringify(st.events)));
   mix(enc.encode(JSON.stringify(st.history)));

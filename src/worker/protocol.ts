@@ -72,6 +72,8 @@ export interface Frame {
   /** owner (country index) per province; sent only when it changed (null otherwise) */
   provinceOwner: number[] | null;
   ownerVersion: number;
+  /** per province: what this year's weather did to its harvest (0.1 = 10% more than normal), sent when it changed (null otherwise) */
+  weather: number[] | null;
   /** countries born during the run (appended to the baseline's), sent when their number changed (null otherwise) */
   extraCountries: BaselineCountry[] | null;
   /** names of the ethnic groups in the engine's order, sent when their number changed (null otherwise) */

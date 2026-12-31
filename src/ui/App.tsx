@@ -26,7 +26,7 @@ function pingKind(k: string): keyof typeof PING_COLORS {
   if (/^(coup|famine$|state_failed|revolution|regime_overthrown|rebels_won|protests|government_collapse|autocratization)/.test(k)) return 'upheaval';
   if (/^(election|union|democratization|elections_restored|alliance|sanctions|un_sanctions|diplomatic|crisis_|org_)/.test(k)) return 'politics';
   if (/^(recession|sovereign|oil|inflation|gdp_rank|debt)/.test(k)) return 'economy';
-  if (/^(earthquake|hurricane|flood|eruption|harvest|pandemic)/.test(k)) return 'planet';
+  if (/^(earthquake|hurricane|flood|eruption|harvest|drought|pandemic)/.test(k)) return 'planet';
   return 'other';
 }
 const randomSeed = () => Math.floor(Math.random() * 1e9);
@@ -105,6 +105,8 @@ export function App() {
   // provinces with their current owners (the worker sends owners only when they change)
   const owners = useRef<number[]>([]);
   if (frame?.provinceOwner) owners.current = frame.provinceOwner;
+  const weather = useRef<number[]>([]);
+  if (frame?.weather) weather.current = frame.weather;
   const ownerVersion = frame?.ownerVersion ?? 0;
   const regions = useMemo<MapRegion[]>(() => {
     if (!baseline) return [];
@@ -150,12 +152,13 @@ export function App() {
 
   const mode = MAP_MODES.find((m) => m.id === modeId)!;
   const modeActive = !mode.needsSelection || selected !== null;
-  const scale = useMemo(() => (frame && mode.metric && mode.kind !== 'categorical' ? makeScale(mode, frame.metrics[mode.metric]) : null), [frame, mode]);
+  const scale = useMemo(() => (mode.byProvince ? makeScale(mode, weather.current) : frame && mode.metric && mode.kind !== 'categorical' ? makeScale(mode, frame.metrics[mode.metric]) : null), [frame, mode]);
+  const provinceFill = mode.byProvince && scale ? (i: number) => scale.color(weather.current[i]) : undefined;
   const fillFor = useCallback((owner: number) => {
     if (mode.kind === 'political' || !modeActive) return politicalColor(baseline?.countries[owner], owner);
     if (owner === selected && mode.needsSelection) return '#1f2f3a';
     if (mode.kind === 'categorical') return categoryOf(mode, owner, frame!.metrics, baseline!, frame!.blocLabels)[1];
-    const v = frame!.metrics[mode.metric!][owner];
+    const v = mode.byProvince ? NaN : frame!.metrics[mode.metric!][owner];
     return scale && Number.isFinite(v) ? scale.color(v) : NO_DATA;
   }, [mode, modeActive, scale, frame, baseline, selected]);
   const weight = useCallback((c: number) => frame?.metrics.pop[c] ?? 0, [frame]);
@@ -174,6 +177,7 @@ export function App() {
     if (!hover || hover.r.owner < 0) return null;
     const o = hover.r.owner;
     if (!modeActive || mode.kind === 'political') return null;
+    if (mode.byProvince) return `Harvest ${mode.fmt!(weather.current[hover.i])} from the weather`;
     if (mode.kind === 'categorical') return categoryOf(mode, o, frame.metrics, baseline, frame.blocLabels)[0];
     const v = frame.metrics[mode.metric!][o];
     return Number.isFinite(v) ? `${mode.label}: ${mode.fmt!(v)}` : 'No data';
@@ -240,7 +244,7 @@ export function App() {
             </select>
           </nav>
           <div className="map-area">
-            <MapView topo={topo} regions={regions} fillFor={fillFor} occupied={held.occupied} rebel={held.rebel} labels={labels} wars={frame.wars} frontKey={frontKey} pings={pings} selected={selected} onSelect={setSelected} onHover={onHover} version={frame.day + modeId.length + (selected ?? -1)} />
+            <MapView topo={topo} regions={regions} fillFor={fillFor} provinceFill={provinceFill} occupied={held.occupied} rebel={held.rebel} labels={labels} wars={frame.wars} frontKey={frontKey} pings={pings} selected={selected} onSelect={setSelected} onHover={onHover} version={frame.day + modeId.length + (selected ?? -1)} />
             {hover && (
               <div className="tip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="presentation">
                 <b>{hover.r.owner >= 0 ? name(hover.r.owner) : hover.r.name}</b>
