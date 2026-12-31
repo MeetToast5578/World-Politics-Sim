@@ -16,21 +16,28 @@ export const DEFAULT_PARAMS = {
   infantSeparation: 0.8,
   /** TFR curve drift (estimated in the data build from the 10-year panel before the baseline) applied with fading:
    *  effective drift years = fadeYears·(1 − e^(−t/fadeYears)). fadeYears is an assumption: a decade-long trend is not
-   *  extrapolated indefinitely. Long-run fertility is the largest demographic uncertainty (DESIGN.md §8). */
-  fertilityDrift: { on: true, fadeYears: 20 },
-  /** Years of life expectancy gained per year at a given income, beyond moving along the income curve: medicine and
-   *  public health improve everywhere. Record life expectancy rose ~0.24 years a year 1840-2000 (Oeppen & Vaupel
-   *  2002); gains in rich countries slowed to ~0.1-0.2 before COVID-19; the UN WPP 2024 medium variant implies
-   *  ~0.1 a year to 2100. The decade before 2023 cannot be used (COVID-19 deaths make its trend negative). */
-  mortalityProgress: 0.1,
-  /** Post-transition fertility (scenario parameter). UN WPP models fertility after it falls below replacement as
-   *  recovering toward a long-run level (Phase III; Alkema et al. 2011, Ševčíková et al. 2015, world mean ≈ 1.75-1.85).
-   *  Whether recovery happens is contested: realised fertility in 2010-2023 kept falling in most low-fertility countries.
-   *  on: false keeps the income curve (plateau ≈ 1.4) indefinitely. years: blending time constant (assumption). */
-  fertilityPhase3: { on: true, level: 1.75, entry: 2.0, years: 50 },
-  /** Decay time (years) of each country's net migration rate toward zero. UN WPP likewise assumes long-run convergence
-   *  of migration; stands in for a push/pull migration model (Phase 5). Assumption. */
-  migrationYears: 25,
+   *  extrapolated indefinitely, but fertility has fallen at every income level for six decades. least: slowest fall a year (ln).
+   *  crowding: change of ln fertility per ln of more people since the start (denser places have smaller families: Lutz,
+   *  Testa & Penn 2006; size assumed). Long-run fertility is the largest demographic uncertainty (DESIGN.md §8). */
+  fertilityDrift: { on: true, fadeYears: 150, least: 0.006, crowding: 0.1 },
+  /** Years of life expectancy gained per year at a given income, beyond moving along the income curve: medicine and public
+   *  health improve everywhere. Record life expectancy rose ~0.24 years a year 1840-2000 (Oeppen & Vaupel 2002), but gains slow
+   *  as deaths move to old age; the UN WPP 2024 medium variant implies ~0.1 a year on average to 2100. */
+  mortalityProgress: { perYear: 0.2, fadeYears: 60 },
+  /** Fertility after the transition. Once below `entry`, a country drifts over `years` toward a level of its own. That level
+   *  wanders (drift: yearly s.d. of its ln) and is pulled over `memory` years toward `level`: UN WPP 2024 expects about 1.6
+   *  in the long run, but most countries that fell below replacement have not recovered (Korea 0.75), so today's low
+   *  fertility lasts for generations. spread: ln s.d. between countries still above. */
+  fertilityPhase3: { on: true, level: 1.6, entry: 2.0, years: 30, memory: 60, drift: 0.03, spread: 0.18 },
+  /** Migration (systems/migration.ts). Leaving: share a year = base + hump × bell curve of ln income around humpAt (Clemens 2014: highest near
+   *  $5,000-10,000), so that about 0.25% of mankind moves for good each year (Abel & Cohen 2019: 5-year flows of 67-87 million before
+   *  returns). Going: elasticities of size, income, distance and a shared border as in gravity studies (Beine, Bertoli &
+   *  Fernández-Huertas Moraga 2016); shortage: per unit of old people per worker; jobs: per point of unemployment; fast:
+   *  arrivals a year above which voters want the door closed, backlash: how hard; fadeYears: how long unexplained habits last;
+   *  viable, empty: below this many people a country's services fail and leaving speeds up; sea: per m on land below 5 m.
+   *  Sizes of the last six are assumptions. */
+  migration: { base: 0.001, hump: 0.0025, humpAt: 8000, humpWidth: 1.2, size: 0.75, income: 1, distance: 0.8, border: 3, shortage: 1, jobs: 0.02, unrest: 1.5, hunger: 5,
+    fast: 0.008, backlash: 80, fadeYears: 20, viable: 20000, empty: 0.6, sea: 3 },
   /** Refugees, fitted to UNHCR stocks and returns 1991-2024 with UCDP battle deaths. perDeath: people leaving per battle
    *  death before saturation (20.6 on average with it); maxAbroad: share of a people that can be abroad (peaks: Afghanistan
    *  34%, Syria 25%, Ukraine 14%); maxMonthly: Ukraine 2022 ≈ 1.4% a month; yearly return in war 5.5%, in peace 8%;
@@ -39,7 +46,7 @@ export const DEFAULT_PARAMS = {
   refugees: { perDeath: 25, maxAbroad: 0.35, maxMonthly: 0.015, returnWar: 0.055, returnPeace: 0.08, settle: 0.03,
     pop: 0.65, income: 0.36, distance: 1.58, border: 2.04, network: 0.5 },
   /** Cap on net emigration per year as a share of population (assumption; guards against frozen extreme rates). */
-  maxEmigration: 0.02,
+  maxEmigration: 0.04,
   /** Relaxation time (years) of TFR and life expectancy toward the income-implied level (assumption). */
   transitionYears: 15,
   /** Decay time (years) of each country's residual from the cross-sectional regression (assumption). */
@@ -56,7 +63,7 @@ export const DEFAULT_PARAMS = {
    *  year of adult schooling gained (assumption, partial effect beyond income; Lutz & KC 2011 find strong effects of
    *  female education). democracy: change of the long-run democracy level per year gained (Barro 1999; assumption).
    *  civil: change of civil-war log-odds per year of schooling above 8 (Thyne 2006; assumption). */
-  education: { returnPerYear: 0.08, replacement: 1.3, pipelineYears: 15, attainment: 0.85, learningYears: 20, warLoss: 0.08, fertility: 0.05, democracy: 0.02, civil: 0.08 },
+  education: { driftYears: 20, returnPerYear: 0.08, replacement: 1.3, pipelineYears: 15, attainment: 0.85, learningYears: 20, warLoss: 0.08, fertility: 0.05, democracy: 0.02, civil: 0.08 },
 
   /** Ethnic groups (systems/ethnic.ts). Base rates of inclusion and exclusion come from EPR (data build). democracy*:
    *  log hazard change per unit of the democracy index (assumption: inclusion is far more common in democracies,
@@ -97,8 +104,30 @@ export const DEFAULT_PARAMS = {
   delta: 0.05,
   /** Growth rate of frontier TFP per year. Long-run US TFP growth ~1% (Fernald 2014 range 0.5-1.5%), less the part
    *  that rising schooling contributed (Fernald & Jones 2014: ~0.3-0.4 pp of output growth), which human capital now
-   *  carries (systems/education.ts): 0.01 − 0.0026 × (1 − α). */
-  frontierGrowth: 0.0083,
+   *  carries (systems/education.ts): 0.01 − 0.0026 × (1 − α) = 0.0083 — plus what ageing (0.3 pp),
+   *  disasters, epidemics and scarcer ideas (0.25 pp) already took off the growth that was measured, since the model takes them off itself. */
+  frontierGrowth: 0.014,
+  /** Growth of the frontier is not a law of nature. New ideas = frontierGrowth × researchers over the start × knowledge^-harder: each
+   *  doubling of productivity makes the next idea 2^harder times harder to find (Bloom, Jones, Van Reenen & Webb 2020: 3.1 at a
+   *  given number of researchers; half of that here, as the share of people in research still rises and machines do part of it), so
+   *  growth fades unless more and better schooled people look for them, and falls when mankind shrinks (Jones 2022). wave,
+   *  waveYears: s.d. (ln) and length of golden and lean ages of invention (electricity, chips, perhaps AI); an assumption, and the
+   *  largest unknown of the long run. most: cap a year. workers: share of the world's workers that make up the frontier. */
+  frontier: { harder: 1.5, wave: 0.5, waveYears: 25, most: 0.04, workers: 0.05 },
+  /** Ageing. cost: share of GDP more for pensions, health and care per extra old person per worker; cut: what is saved by smaller
+   *  pensions instead (public spending on the old in Italy is ≈ 0.45 per unit; the EU Ageing Report 2024 expects reforms to undo most of
+   *  the rise). work, workPer: share of over-65s who end up working and how fast (Japan: a quarter). slower: ln productivity lost
+   *  per ln of old people per worker (Maestas, Mullen & Powell 2023: 10% more over-60s cost 5.5% of income per head, two thirds of it
+   *  productivity; about half of that is taken here, as the rest is contested). */
+  ageing: { cost: 0.18, cut: 0.27, work: 0.25, workPer: 0.4, slower: 0.18 },
+  /** crowding: ln productivity lost per ln of more people × share of farming (land earns about a third of farm income). subsistence:
+   *  income per person (PPP) an economy does not fall below for long: the lowest ever measured is around $500-700. */
+  crowding: 0.35, subsistence: 600,
+  /** Share of a country's capital per worker lost that is abandoned (Japan's 9 million empty homes, eastern Germany). Assumption. */
+  stranded: 0.7,
+  /** Institutions move toward what is usual at a country's income over `years`, their own peculiarity fades over residualYears; war and
+   *  unrest wear them down (points of the World Bank's scale). stability: how much calmer (log-odds) per point. Assumptions. */
+  institutions: { years: 25, residualYears: 80, war: 0.25, unrest: 1, stability: 0.8 },
   /** Max share of the log-TFP gap closed per year with perfect absorptive capacity. Conditional convergence ~2%/yr (Barro 1991). */
   catchUp: 0.02,
   /** Absorptive capacity = logistic(slope * WGI government effectiveness). Assumption linking institutions to diffusion. */
@@ -116,7 +145,7 @@ export const DEFAULT_PARAMS = {
    *  amplify = s.d. of growth per unit of own-cycle s.d. (employment and investment follow the cycle); both measured in
    *  the model. carryOver = how much of a country's past volatility, relative to the median country, lasts: regressing
    *  ln s.d. of growth in 2001-2019 on that of 1980-1999 gives 0.53 (136 countries, World Bank), 2001-2023 gives 0.44. */
-  cycleOwn: { other: 0.018, amplify: 1.45, least: 0.3, carryOver: 0.5 },
+  cycleOwn: { other: 0.035, amplify: 1.45, least: 0.3, carryOver: 0.5 },
   /** Tail of the falls in output (Tukey's h on the negative half of the shocks; 0 = bell-shaped). Real growth is mostly calm
    *  with rare deep falls (Dupraz, Nakamura & Steinsson 2019, "plucking"). Growth within 157 countries in 2001-2023 (World
    *  Bank) against the model from 2000: s.d. 3.3 / 3.0, skewness -0.8 / -0.5, kurtosis 4.9 / 3.1, worst 5% of years below
@@ -167,7 +196,7 @@ export const DEFAULT_PARAMS = {
    *  defaults as the 197 restructurings of 1975-2020 (4.3 a year, Asonuma & Trebesch); today's start then has 2.7. haircut: Cruces & Trebesch 2013, average 37%. outputLoss: log
    *  points, range 2-5% (Borensztein & Panizza 2009). shutOut: years without new loans (Gelos, Sahay & Sandleris 2011
    *  find about 4); adjustYears: how soon it then has to balance the budget (assumption). */
-  default: { burden: 0.02, effective: 0.3, haircut: 0.37, outputLoss: 0.03, shutOut: 4, adjustYears: 1 },
+  default: { burden: 0.02, effective: 0.3, haircut: 0.37, bearable: 1.2, outputLoss: 0.03, shutOut: 4, adjustYears: 1 },
   /** The budget: civil spending is what taxes leave after the army and the balance the government aims for; it adjusts
    *  over adjustYears (multi-year consolidations), and until then borrowing fills the gap. warBorrowed: share of war
    *  spending above the peacetime level that is borrowed (assumption: about half, as in the world wars).
@@ -181,7 +210,7 @@ export const DEFAULT_PARAMS = {
    *  slowly that wears off, as the economy settles at its new level (assumption: a decade or two, the pace at which
    *  economies converge). floor: least civil
    *  spending relative to the start (assumption). */
-  fiscal: { adjustYears: 3, warBorrowed: 0.5, spendMultiplier: 1, taxMultiplier: 0.25, perGap: 10, adaptYears: 2, taxDrag: 0.057, civilGain: 0.057, growthYears: 15, floor: 0.4 },
+  fiscal: { adjustYears: 3, warBorrowed: 0.5, spendMultiplier: 1, taxMultiplier: 0.25, perGap: 10, adaptYears: 2, taxDrag: 0.057, civilGain: 0.057, growthYears: 15, floor: 0.4, mostTaxes: 0.55 },
   /** Fiscal reaction: the primary balance aimed for rises by this much per unit of debt/GDP (yearly balances of 151
    *  countries since 1990, IMF; Bohn 1998 finds 0.03-0.05 for the USA). */
   bohn: 0.02,
@@ -202,6 +231,53 @@ export const DEFAULT_PARAMS = {
     perRisk: 3, army: { years: 4, fade: 0.02, base: -2.39, size: -0.135, effective: -0.17, most: 0.3 },
   },
 
+  // --- the planet (systems/earth.ts) ---
+  earth: {
+    /** °C above 1850-1900 caused by people in 2025 (Forster et al. 2026: 1.37). tcre: °C per 1000 Gt CO2: 0.45 for CO2 alone
+     *  (IPCC AR6) × 1.45 for methane, soot and the rest, which gives the 0.27 °C a decade measured now. */
+    warming: 1.37, tcre: 0.65,
+    /** Yearly fall of CO2 per dollar of output: now (assumption near the trend since 2010), and where it ends up, drawn per
+     *  world: at 3.4% emissions stay flat with 3% growth, at 6% they fall by half in 25 years. The s.d. is an assumption. */
+    decarb: { now: 0.02, mean: 0.04, sd: 0.013, years: 10 },
+    /** Coal, oil and gas income falls with emissions^pull; output and taxes lost per unit of it (assumptions). */
+    fossil: { pull: 1.2, output: 0.5, taxes: 0.3 },
+    /** Sea level: m a year per °C above `from`, through 4.3 mm a year now and about 0.55 m by 2100 at 2.7 °C (IPCC AR6). loss:
+     *  share of the capital and fields of people below 5 m lost per m without dikes (assumption). */
+    sea: { perDegree: 0.0034, from: 0.13, loss: 0.8 },
+    /** El Niño: yearly mean of NOAA's index since 1950, autocorrelation 0.13 and -0.30, s.d. 0.58 °C. */
+    enso: { last: 0.17, before: -0.32, sd: 0.55, strong: 0.8 },
+    /** Harvests: °C where yields stop gaining and the loss per °C for each degree above it (Zhao et al. 2017: -3 to -7% per
+     *  °C worldwide before adapting; tropics lose more). Same for output (Kalkuhl & Wenz 2020: about -4% per °C in hot
+     *  places, nothing near 6-10 °C). wilder: swings grow with warming. shared: correlation of harvests in a region (FAO:
+     *  0.18 within 1500 km). diverse: a country's swings that are weather, not area planted or war. war: ln harvest per unit warLoad. */
+    yieldBest: 11, yieldHeat: 0.005, workBest: 8, workHeat: 0.0022, wilder: 0.15, shared: 0.18, diverse: 0.85, war: 0.05,
+    /** bestYield: Mcal per ha of arable land and year: 9 t of grain, what the best farmed countries get. enough: kcal a day of
+     *  crops a bare diet takes, waste and seed included; most: what the richest use; diet: income elasticity (assumptions fitted
+     *  to FAO food balances: 4,000 in India, 7,500 in China, 10,800 in the USA). */
+    bestYield: 29700, enough: 3000, most: 10800, diet: 0.18,
+    /** Price of a Mcal at the start in dollars (wheat at 250 a t). pay: share of GDP a country can spend on food from abroad;
+     *  aid: food given to the poorest, share of their needs (assumptions). stock: world stores over a year's use (USDA: grain
+     *  ≈ 0.3, half of it in China and not for sale). scarce: ln price per ln of emptier stores (a harvest 4% short raises prices by a third). thrift: demand elasticity 0.05
+     *  and farm.price: supply elasticity 0.11 (Berry, Roberts & Schlenker 2012). farm.catchUp: share of the gap to the best
+     *  closed a year; seeds: yearly gain of the best yields; wells: yearly loss where groundwater runs out (assumptions). */
+    price: 0.076, pay: 0.1, aid: 0.08, stock: 0.2, scarce: 1.8, thrift: 0.05, siege: 0.35,
+    farm: { price: 0.11, catchUp: 0.02 }, seeds: 0.003, wells: 0.006,
+    /** Deaths a year = famine × hunger²: a third of a bare diet missing kills 5% (Somalia 2011 in its south: about 4%). */
+    famine: 0.45,
+    /** Eruptions a year: magnitude 7 one in 600, 6 one in 100 (Cassidy & Mani 2022), and the harvest they cost at first. */
+    volcano: { huge: 1 / 600, big: 0.01, hugeHarvest: 0.15, bigHarvest: 0.02 },
+    /** Epidemics: a year's chance of one that kills more than `least` of mankind, and the tail (Marani et al. 2021: 0.71): 1.1% a
+     *  year for one like COVID-19 (0.3%), 0.25% for one like 1918 (2.5%). output: lost in the first year (COVID-19: 6% below trend). */
+    disease: { perYear: 0.04, least: 0.0005, tail: 0.71, most: 0.1, spread: 0.7, output: 0.08 },
+    /** quake.reach: log10 km² badly shaken per magnitude, reach0 at 6.5; deaths: share of those people at $3,000 a head, falling
+     *  with income^wealth (Kahn 2005 finds the poor die far more). storm, flood: share of capital and people lost in a province
+     *  hit, at the median. warmer: more per °C. Set to EM-DAT since 2000: storms cost about 0.1% of world output and 10,000 lives a year,
+     *  floods 0.05% and 5,000, earthquakes 30,000 lives (npm run earth). */
+    hazards: { wealth: 0.9, quake: { reach: 1.1, reach0: 2.6, deaths: 0.012, sd: 1.4, damage: 0.12 }, storm: { damage: 0.002, deaths: 5e-5, sd: 1.7, warmer: 0.1 }, flood: { rate: 0.03, damage: 0.0018, deaths: 3e-5, sd: 1.3, warmer: 0.25 } },
+    /** Years until people get over a catastrophe. Assumption. */
+    griefYears: 4,
+  },
+
   // --- religion ---
   /** Secularisation speed relative to the rate fitted on the WRP panel (1 = as observed; scenario parameter). */
   religion: { rateScale: 1 },
@@ -217,13 +293,18 @@ export const DEFAULT_PARAMS = {
      *  costs ≈ 1.6 points within a year, Heimberger & Matzner 2026; mostly cuts, taxes little: Jacques & Haffert
      *  2021), and gained from recent spending increases (assumption) */
     voteCuts: 3, voteTaxes: 0.5, voteSpending: 1,
+    /** Lost approval: per unit of a bare diet missing; per share of the people killed lately (1% dead: 6 points); per ln of income below
+     *  the best in memory, which fades by `forget` a year; per share of GDP cut from pensions. Also raises unrest (unrestW.pain, log-odds)
+     *  and undermines the regime. Hunger and dear food bring down governments (Bellemare 2015; Arab Spring 2011). Assumptions. */
+    pain: { hunger: 1.5, grief: 6, fallen: 0.6, pensions: 4 }, forget: 0.03,
+    newNormal: 30,         // years until a changed political order is what people take for granted (assumption)
     fatigue: 0.015,        // approval lost per year in office after two years ("cost of ruling")
     perfYears: 8, legitYears: 4,
     unrestYears: 0.5, unrestNoise: 0.02,
     /** Unrest log-odds per unit change from baseline. Signs follow the conflict literature (misery, legitimacy,
      *  youth bulges: Urdal 2006; religious polarisation: Montalvo & Reynal-Querol 2005); magnitudes are assumptions,
      *  except cuts (with approval, civil spending cuts of 5% of GDP double the odds: Ponticelli & Voth 2020). */
-    unrestW: { cuts: 5, misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3 },
+    unrestW: { cuts: 5, misery: 0.06, approval: 3, legitimacy: 3, polarisation: 4, youth: 8, poverty: 3, pain: 3, food: 6 },
     instabilityCost: 0.02, // annual output loss per unit of unrest above baseline (Aisen & Veiga 2013 order of magnitude)
     ideologyFiscal: 0.1,   // revenue/GDP moves ±10% of baseline with governing orientation (partisan theory; assumption)
     policyYears: 4,

@@ -201,7 +201,7 @@ function kill(st: WorldState, c: number, n: number, combatants: boolean): void {
 
 // provinces per owner, rebuilt lazily whenever ownership may have changed (annexation, independence, load)
 let ownedCache: { of: Int16Array; key: string; lists: number[][] } | null = null;
-function provincesOf(st: WorldState, c: number): number[] {
+export function provincesOf(st: WorldState, c: number): number[] {
   const own = st.provinceOwner, key = `${st.n}:${st.day}:${st.events.length}`;
   if (!ownedCache || ownedCache.of !== own || ownedCache.key !== key) {
     const lists: number[][] = Array.from({ length: st.n }, () => []);
@@ -282,7 +282,7 @@ function rebelSeed(st: WorldState, net: ConflictNet, w: War, held: Set<number>):
 export function transferTerritory(st: WorldState, from: number, to: number, share: number): number {
   const f = st.f;
   const moved = movePeople(st, from, to, share * totalPop(st, from));
-  for (const k of ['K', 'gdp', 'gdpPrevQ', 'gdpPrevY'] as const) { const m = f[k][from] * share; f[k][from] -= m; f[k][to] += m; }
+  for (const k of ['K', 'gdp', 'gdpPrevQ', 'gdpPrevY', 'foodCap', 'foodPot', 'workPrev', 'peoplePrev', 'pop0'] as const) { const m = f[k][from] * share; f[k][from] -= m; f[k][to] += m; }
   aggregate(st, from); aggregate(st, to);
   religionIndices(st, from); religionIndices(st, to);
   return moved;

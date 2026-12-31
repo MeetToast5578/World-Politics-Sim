@@ -18,7 +18,7 @@ import { civilFromDays, nextMonthStart } from './calendar';
 import { createState, totalPop, hashState, HIST_FIELDS, type Action, type WorldState } from './state';
 import { ACTIONS, refusal } from './actions';
 import { initDemography, initTransitionResiduals, demographyYearly } from './systems/demography';
-import { initEconomy, initEconomyResiduals, economyQuarterly, economyYearly } from './systems/economy';
+import { initEconomy, initFrontier, initEconomyResiduals, economyQuarterly, economyYearly } from './systems/economy';
 import { initEducation, educationYearly } from './systems/education';
 import { initPoverty, povertyYearly } from './systems/poverty';
 import { initFinance, financeYearly } from './systems/finance';
@@ -33,13 +33,15 @@ import { chronicleQuarterly, chronicleYearly } from './systems/chronicle';
 import { initRefugees, refugeesYearly } from './systems/refugees';
 import { conflictRisk, crisesMonthly, initCrises } from './systems/crises';
 import { budgetNews, budgetsYearly, initBudgets } from './systems/budget';
-import { buildConflictNet, initConflict, conflictMonthly, conflictYearly, transferTerritory, type ConflictNet, type SecessionRequest } from './systems/conflict';
+import { buildConflictNet, initConflict, conflictMonthly, conflictYearly, provincesOf, transferTerritory, type ConflictNet, type SecessionRequest } from './systems/conflict';
 import { extendBaseline, extendTrade, extendPairs, growState, type NewState } from './systems/secession';
 import { initOrganisations, organisationsYearly } from './systems/organisations';
 import { initParties, seizePower } from './systems/parties';
 import { aggregate } from './systems/demography';
+import { initMigration } from './systems/migration';
+import { earthYearly, initEarth } from './systems/earth';
 
-export const RNG_STREAMS = ['economy', 'commodity', 'politics', 'diplomacy', 'conflict', 'organisations', 'parties', 'ethnic', 'leaders', 'finance', 'budget'] as const;
+export const RNG_STREAMS = ['economy', 'commodity', 'politics', 'diplomacy', 'conflict', 'organisations', 'parties', 'ethnic', 'leaders', 'finance', 'budget', 'earth', 'people'] as const;
 
 export interface SimConfig { seed: number; startDate?: string; params?: Partial<Params> }
 
@@ -66,17 +68,18 @@ export class Simulation {
     this.st = createState(baseline, cfg.seed, cfg.startDate);
     initDemography(this.st, baseline, this.params);
     initEconomy(this.st, baseline, this.params);
-    initTransitionResiduals(this.st, baseline);
+    this.reseed(this.st.seed);
+    initTransitionResiduals(this.st, baseline, this.params, this.rngs.people);
     initEconomyResiduals(this.st, baseline);
     initEducation(this.st, baseline, this.params);
     initPoverty(this.st, baseline, this.params);
+    initFrontier(this.st, this.params);
     const sanc = baselineSanction(baseline);
     this.trade = buildTrade(baseline, this.st.f.gdp, this.params, (i, j) => 1 - this.params.diplomacy.sanctions.tradeCut * sanc(i, j));
     initFinance(this.st, baseline, this.params, this.trade);
     this.pairs = buildPairs(baseline, this.trade, this.st.f.milCap, this.params);
     this.st.pair = Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(this.pairs.i.length)])) as Record<PairField, Float64Array>;
     initReligion(this.st, baseline);
-    this.reseed(this.st.seed);
     initPolitics(this.st, baseline, this.params, this.rngs.politics);
     initParties(this.st, baseline, this.rngs.parties);
     initOrganisations(this.st, baseline);
@@ -88,6 +91,8 @@ export class Simulation {
     initCrises(this.st, baseline, this.params, this.trade, this.cnet, this.pairs);
     initBudgets(this.st, this.params, conflictRisk(this.st, baseline, this.params, this.trade, this.cnet, this.pairs));
     initRefugees(this.st, baseline);
+    initMigration(this.st, baseline, this.params, this.cnet);
+    initEarth(this.st, baseline, this.params, this.rngs.earth);
     chronicleYearly(this.st); budgetNews(this.st); // establish milestone levels at t0 without emitting
     this.recordHistory();
   }
@@ -127,7 +132,8 @@ export class Simulation {
       chronicleQuarterly(st);
     }
     if (m === 1) {
-      demographyYearly(st, this.baseline, p);
+      earthYearly(st, this.baseline, p, this.rngs.earth, (c) => provincesOf(st, c));
+      demographyYearly(st, this.baseline, p, this.rngs.people, this.cnet);
       economyYearly(st, this.baseline, p, this.trade);
       educationYearly(st, this.baseline, p);
       povertyYearly(st, p);
@@ -189,7 +195,7 @@ export class Simulation {
     const pairs = this.extendStructure(ns);
     growState(st, this.params, ns, parent, this.pairs, pairs);
     // extensive quantities start at zero (the transfer below moves the parent's share); p0-p2 must be zero before it
-    for (const k of ['p0', 'p1', 'p2', 'K', 'gdp', 'gdpPrevQ', 'gdpPrevY', 'debt', 'milCap', 'births', 'deaths', 'netMig'] as const) f[k][c] = 0;
+    for (const k of ['p0', 'p1', 'p2', 'K', 'gdp', 'gdpPrevQ', 'gdpPrevY', 'debt', 'milCap', 'births', 'deaths', 'netMig', 'foodCap', 'foodPot', 'workPrev', 'peoplePrev', 'pop0'] as const) f[k][c] = 0;
     for (const i of r.provinces) st.provinceOwner[i] = c;
     const popParent = totalPop(st, parent);
     const moved = transferTerritory(st, parent, c, r.share);

@@ -23,9 +23,9 @@ import { newLeader } from './leaders';
 import type { Params } from '../params';
 import type { Rng } from '../rng';
 import type { WorldState, SimEvent } from '../state';
-import { cohortIndex } from '../state';
+import { cohortIndex, totalPop } from '../state';
 import { gdpPppPc } from './demography';
-import { slumpFactor, taxPlan } from './economy';
+import { foodWeight, slumpFactor, taxPlan } from './economy';
 import { holdElection, seizePower } from './parties';
 import type { TradeNet } from './trade';
 
@@ -128,19 +128,26 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
 
     // approval: economic voting + tenure fatigue + news shocks
     const cut = f.civUsed[c] - f.civShare[c], slump = slumpFactor(p, f.gap[c]);
-    const aTarget = clamp(0.5 + P.voteGrowth * (f.growthEma[c] - f.growthLong[c]) - P.voteMisery * (mis - f.misery0[c])
+    // people compare with the best they have known, and do not forgive hunger or mass death
+    const lnY = Math.log(f.gdp[c] / totalPop(st, c));
+    if (!f.best[c]) f.best[c] = lnY;
+    f.best[c] = Math.max(lnY, f.best[c] - P.forget * DT);
+    const fallen = Math.min(1, f.best[c] - lnY), pain = P.pain.hunger * f.hunger[c] + P.pain.grief * Math.min(0.1, f.grief[c]) + P.pain.fallen * fallen + P.pain.pensions * (f.elderCut[c] - f.elderUsed[c]);
+    f.grief[c] *= Math.exp(-DT / p.earth.griefYears);
+    const aTarget = clamp(0.5 - pain + clamp(P.voteGrowth * (f.growthEma[c] - f.growthLong[c]), -0.3, 0.15) - P.voteMisery * (mis - f.misery0[c])
       - (cut > 0 ? P.voteCuts * slump : P.voteSpending) * cut - P.voteTaxes * slump * (f.revShare[c] - f.revUsed[c]) - P.fatigue * Math.max(0, f.govYears[c] - 2), 0.05, 0.95);
     f.approval[c] = clamp(f.approval[c] + (aTarget - f.approval[c]) * ra + P.approvalNoise * uA, 0.02, 0.98);
 
     // legitimacy: remembered performance and democratic change, anchored at the baseline level
     f.perf[c] += (f.approval[c] - f.perf[c]) * rp;
-    const lTarget = clamp(f.legit0[c] + 0.6 * (f.perf[c] - 0.5) + 0.3 * (f.demo[c] - f.demo0[c]), 0.02, 0.98);
+    const lTarget = clamp(f.legit0[c] + 0.6 * (f.perf[c] - 0.5) + 0.3 * (f.demo[c] - f.demo0[c]) - 0.5 * pain, 0.02, 0.98);
     f.legit[c] += (lTarget - f.legit[c]) * rl;
 
     // unrest, relative to the country's own baseline
     const u = P.unrestW;
     const uLogit = logit(f.unrest0[c]) + u.cuts * Math.max(0, cut) + u.misery * (mis - f.misery0[c]) + u.approval * (0.5 - f.approval[c]) + u.poverty * (f.poverty[c] - f.poverty0[c])
       + u.legitimacy * (f.legit0[c] - f.legit[c]) + u.polarisation * (f.relPolar[c] - f.polar0[c]) + u.youth * (youthShare(st, c) - f.youth0[c])
+      + u.pain * pain + u.food * foodWeight(gdpPppPc(st, c)) * Math.max(0, st.g.foodPrice)
       + p.conflict.damage.unrest * (f.warLoad[c] - f.warLoad0[c]); // fighting on the territory, relative to the start
     const prevUnrest = f.unrest[c];
     f.unrest[c] = clamp(f.unrest[c] + (logistic(uLogit) - f.unrest[c]) * ru + P.unrestNoise * uU, 0.01, 0.99);
@@ -157,6 +164,7 @@ export function politicsQuarterly(st: WorldState, p: Params, rng: Rng, trade: Tr
     // institutional persistence: regimes drift back toward their long-run institutional level after shocks
     // (the long-run level rises with schooling gained since the start: modernisation theory, Lipset 1959, Barro 1999)
     dDemo += DT * P.persistence * (Math.min(0.95, f.demo0[c] + p.education.democracy * (f.eduYears[c] - f.eduYears0[c])) - f.demo[c]);
+    f.demo0[c] += (f.demo[c] - f.demo0[c]) * (1 - Math.exp(-DT / P.newNormal)); // what has lasted a generation is the new normal
     // executive aggrandisement: popular incumbents in weakly institutionalised electoral regimes erode constraints
     if (f.regime[c] >= 1 && f.demo[c] < 0.75) dDemo -= DT * P.aggrandisement * Math.max(0, f.approval[c] - 0.5) * (0.75 - f.demo[c]) * Math.min(f.govYears[c], 8);
     f.demo[c] = clamp(f.demo[c] + dDemo, 0.005, 0.95);

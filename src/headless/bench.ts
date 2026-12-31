@@ -45,7 +45,7 @@ console.log(`rewind (replay 300y) ${tRewind.toFixed(0)} ms`);
 const s2 = new Simulation(b, { seed: 2 });
 const rng = new Rng(3);
 const N = 50;
-const dy = time(() => { for (let i = 0; i < N; i++) demographyYearly(s2.st, b, s2.params); }) / N;
+const dy = time(() => { for (let i = 0; i < N; i++) demographyYearly(s2.st, b, s2.params, rng, s2.cnet); }) / N;
 const eq = time(() => { for (let i = 0; i < 4 * N; i++) economyQuarterly(s2.st, s2.params, rng, rng, s2.trade); for (let i = 0; i < N; i++) economyYearly(s2.st, b, s2.params, s2.trade); }) / N;
 const po = time(() => { for (let i = 0; i < 4 * N; i++) politicsQuarterly(s2.st, s2.params, rng, s2.trade); }) / N;
 const re = time(() => { for (let i = 0; i < N; i++) religionYearly(s2.st, b, s2.params); }) / N;

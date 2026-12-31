@@ -7,19 +7,22 @@
 //              for every country (WDI adolescent fertility, which would pin the timing per country, is currently not
 //              retrievable from the API). fertK scales births to the WDI crude birth rate at baseline, absorbing the
 //              schedule-shape error. Sex ratio at birth from WDI.
-//   migration  net migrants = rate × population, conserved worldwide, distributed by a fixed age profile. The rate
-//              starts at the 9-year WDI average and decays toward zero (no push/pull model until Phase 5).
+//   migration  who leaves and where they go: systems/migration.ts.
 //   transition yearly, TFR, e0 and under-5 mortality relax toward income curves (binned cross-section medians)
 //              plus a decaying country residual; Siler parameters are re-solved to the new targets. The TFR curve
 //              also drifts at the rate observed in the decade before the baseline (fertility fell faster than
 //              income alone explains), fading over time. Mortality curves do not drift: their estimated drift was
 //              not stable across periods (AIDS in the 1990s, COVID in 2020-22) — see docs/DESIGN.md.
 //              After TFR first falls below replacement, the target blends (log-linearly, time constant
-//              fertilityPhase3.years) toward a long-run level, as in UN WPP's "Phase III" assumption.
+//              fertilityPhase3.years) toward a level of the country's own that wanders from year to year: nobody knows
+//              where fertility ends up, and countries differ.
 // Initial single-year ages: WDI 5-year groups split evenly within each group; the 80+ group is spread over 80..100+
 // in proportion to life-table survivorship (stationary assumption inside that group).
 import type { Baseline, Curve } from '../types';
 import type { Params } from '../params';
+import type { Rng } from '../rng';
+import type { ConflictNet } from './conflict';
+import { migrate } from './migration';
 import { AGES, cohortIndex, totalPop, type WorldState } from '../state';
 
 export const FEMALE = 0, MALE = 1;
@@ -38,9 +41,8 @@ export function curveAt(cv: Curve, gdpPppPc: number, driftYears = 0): number {
 }
 
 /** Effective years of curve drift: the observed drift rate, fading with time constant fadeYears. */
-export function driftYears(st: WorldState, p: Params): number {
-  const t = (st.day - st.startDay) / 365.25;
-  return p.fertilityDrift.fadeYears * (1 - Math.exp(-t / p.fertilityDrift.fadeYears));
+export function driftYears(st: WorldState, fadeYears: number): number {
+  return fadeYears * (1 - Math.exp(-(st.day - st.startDay) / 365.25 / fadeYears));
 }
 
 export function gdpPppPc(st: WorldState, c: number): number {
@@ -129,16 +131,6 @@ export function fertilityShape(mean: number, sd: number, out = new Float64Array(
 }
 
 
-// ---------------------------------------------------------------- migration age profile
-
-/** Share of net migrants by single age (sums to 1). Coarse Rogers-Castro-like shape, assumption. */
-export const MIGRATION_PROFILE: Float64Array = (() => {
-  const w = new Float64Array(AGES);
-  const band = (a: number, b: number, share: number) => { for (let x = a; x <= b; x++) w[x] = share / (b - a + 1); };
-  band(0, 14, 0.2); band(15, 19, 0.06); band(20, 34, 0.48); band(35, 49, 0.17); band(50, 64, 0.06); band(65, OPEN, 0.03);
-  return w;
-})();
-
 // ---------------------------------------------------------------- init
 
 const GROUPS = ['0004', '0509', '1014', '1519', '2024', '2529', '3034', '3539', '4044', '4549', '5054', '5559', '6064', '6569', '7074', '7579', '80UP'];
@@ -158,7 +150,6 @@ export function initDemography(st: WorldState, b: Baseline, p: Params): void {
     f.u5F[c] = v('u5mrF') / 1000; f.u5M[c] = v('u5mrM') / 1000;
     f.srb[c] = v('srb');
     f.urban[c] = bc.fields.urban?.v ?? NaN;
-    f.migRate[c] = (bc.fields.netMigration?.v ?? 0) / P;
     [f.silA1F[c], f.silA2F[c]] = solveSiler(p, f.e0F[c], f.u5F[c]);
     [f.silA1M[c], f.silA2M[c]] = solveSiler(p, f.e0M[c], f.u5M[c]);
     f.mab[c] = bc.fields.mac?.v ?? p.fertMean; // UN WPP mean age of childbearing
@@ -187,7 +178,7 @@ export function initDemography(st: WorldState, b: Baseline, p: Params): void {
 }
 
 /** Must run after initEconomy (needs GDP and PPP ratio). Residuals: TFR and u5 as log ratios, e0 in years. */
-export function initTransitionResiduals(st: WorldState, b: Baseline): void {
+export function initTransitionResiduals(st: WorldState, b: Baseline, p: Params, rng: Rng): void {
   const cv = b.meta.curves, f = st.f;
   for (let c = 0; c < st.n; c++) {
     const y = gdpPppPc(st, c);
@@ -196,6 +187,9 @@ export function initTransitionResiduals(st: WorldState, b: Baseline): void {
     f.e0MResid[c] = f.e0M[c] - curveAt(cv.lifeExpM, y);
     f.u5FResid[c] = Math.log(f.u5F[c] / (curveAt(cv.u5mrF, y) / 1000));
     f.u5MResid[c] = Math.log(f.u5M[c] / (curveAt(cv.u5mrM, y) / 1000));
+    // where fertility settles in the end: near today's level where it is already low, somewhere around the usual elsewhere
+    const u = rng.normal();
+    f.tfrLong[c] = f.tfr[c] < p.fertilityPhase3.entry ? Math.log(f.tfr[c]) : Math.log(p.fertilityPhase3.level) + p.fertilityPhase3.spread * u;
     f.mabResid[c] = cv.mac ? f.mab[c] - curveAt(cv.mac, y) : 0;
   }
 }
@@ -222,12 +216,12 @@ function birthsOf(st: WorldState, p: Params, c: number): number {
   const base = cohortIndex(c, FEMALE);
   let b = 0;
   for (let i = 0; i < 35; i++) b += g[i] * st.cohorts[base + 15 + i];
-  return st.f.fertK[c] * st.f.tfr[c] * b;
+  return st.f.fertK[c] * st.f.tfr[c] * b * Math.max(0.4, 1 - 1.2 * st.f.hunger[c]); // hungry people have fewer children (Dutch famine 1944-45: half)
 }
 
 const qBuf = new Float64Array(AGES);
 
-export function demographyYearly(st: WorldState, b: Baseline, p: Params): void {
+export function demographyYearly(st: WorldState, b: Baseline, p: Params, rng: Rng, net: ConflictNet): void {
   const { f, n, cohorts } = st;
   // 1. vital events and ageing over the past year
   for (let c = 0; c < n; c++) {
@@ -251,52 +245,27 @@ export function demographyYearly(st: WorldState, b: Baseline, p: Params): void {
     f.births[c] = births;
     f.deaths[c] = deaths;
   }
-  // 2. net migration, scaled so world inflows equal world outflows
-  let inflow = 0, outflow = 0;
-  const mig = new Float64Array(n);
-  for (let c = 0; c < n; c++) {
-    mig[c] = Math.max(f.migRate[c] * totalPop(st, c), -p.maxEmigration * totalPop(st, c));
-    if (mig[c] > 0) inflow += mig[c]; else outflow -= mig[c];
-  }
-  // outflows first (an age group can never lose more people than it has), then inflows scaled to what actually left
-  const sOut = outflow > 0 ? Math.min(inflow, outflow) / outflow : 0;
-  let left = 0;
-  for (let c = 0; c < n; c++) {
-    f.netMig[c] = 0;
-    if (mig[c] >= 0) continue;
-    for (const sex of [FEMALE, MALE]) {
-      const base = cohortIndex(c, sex);
-      for (let x = 0; x < AGES; x++) {
-        const out = Math.min(cohorts[base + x], -0.5 * mig[c] * sOut * MIGRATION_PROFILE[x]);
-        cohorts[base + x] -= out; f.netMig[c] -= out; left += out;
-      }
-    }
-  }
-  const sIn = inflow > 0 ? left / inflow : 0;
-  for (let c = 0; c < n; c++) {
-    if (mig[c] > 0) {
-      f.netMig[c] = mig[c] * sIn;
-      for (const sex of [FEMALE, MALE]) { const base = cohortIndex(c, sex); for (let x = 0; x < AGES; x++) cohorts[base + x] += 0.5 * f.netMig[c] * MIGRATION_PROFILE[x]; }
-    }
-    aggregate(st, c);
-  }
+  // 2. people move between countries
+  migrate(st, p, net);
+  for (let c = 0; c < n; c++) aggregate(st, c);
   // 3. demographic transition toward income-implied levels
   const cv = b.meta.curves;
   const relax = 1 - Math.exp(-1 / p.transitionYears), decay = Math.exp(-1 / p.residualYears);
-  const migDecay = Math.exp(-1 / p.migrationYears);
-  const dy = p.fertilityDrift.on ? driftYears(st, p) : 0;
+  const dy = p.fertilityDrift.on ? driftYears(st, p.fertilityDrift.fadeYears) : 0;
+  // the last ten years' stall at middle incomes is no law: carried forward it would give families of eleven
+  const tfrCurve = { ...cv.tfr, drift: cv.tfr.drift?.map((d) => Math.min(d, -p.fertilityDrift.least)) };
   for (let c = 0; c < n; c++) {
-    f.migRate[c] *= migDecay;
     for (const k of ['tfrResid', 'e0FResid', 'e0MResid', 'u5FResid', 'u5MResid', 'mabResid'] as const) f[k][c] *= decay;
     const y = gdpPppPc(st, c);
     // Post-transition ("Phase III", UN WPP): once below replacement, the target blends toward a long-run level.
     if (f.phase3Years[c] > 0 || f.tfr[c] < p.fertilityPhase3.entry) f.phase3Years[c] += 1;
-    const w = Math.exp(-f.phase3Years[c] / p.fertilityPhase3.years);
+    const F3 = p.fertilityPhase3, w = Math.exp(-f.phase3Years[c] / F3.years);
+    f.tfrLong[c] += (Math.log(F3.level) - f.tfrLong[c]) / F3.memory + F3.drift * rng.normal();
     // schooling gained since the start lowers fertility beyond what income implies (education.ts)
-    const transition = curveAt(cv.tfr, y, dy) * Math.exp(f.tfrResid[c] - p.education.fertility * (f.eduYears[c] - f.eduYears0[c]));
-    const tfrTarget = p.fertilityPhase3.on ? Math.exp(w * Math.log(transition) + (1 - w) * Math.log(p.fertilityPhase3.level)) : transition;
-    f.tfr[c] += (tfrTarget - f.tfr[c]) * relax;
-    const longevity = p.mortalityProgress * (st.day - st.startDay) / 365.25; // medicine improves at every income level
+    const transition = curveAt(tfrCurve, y, dy) * Math.exp(f.tfrResid[c] - p.fertilityDrift.crowding * Math.log(totalPop(st, c) / f.pop0[c]) - p.education.fertility * (f.eduYears[c] - f.eduYears0[c]));
+    const tfrTarget = p.fertilityPhase3.on ? Math.exp(w * Math.log(transition) + (1 - w) * f.tfrLong[c]) : transition;
+    f.tfr[c] += (Math.min(8, Math.max(0.5, tfrTarget)) - f.tfr[c]) * relax;
+    const longevity = p.mortalityProgress.perYear * p.mortalityProgress.fadeYears * (1 - Math.exp(-(st.day - st.startDay) / 365.25 / p.mortalityProgress.fadeYears)); // medicine improves at every income level, ever more slowly
     f.e0F[c] += (Math.min(97, curveAt(cv.lifeExpF, y) + longevity) + f.e0FResid[c] - f.e0F[c]) * relax;
     if (cv.mac) f.mab[c] += (Math.min(34, Math.max(24, curveAt(cv.mac, y) + f.mabResid[c])) - f.mab[c]) * relax; // childbearing is postponed as incomes rise
     f.e0M[c] += (Math.min(94, curveAt(cv.lifeExpM, y) + longevity) + f.e0MResid[c] - f.e0M[c]) * relax;

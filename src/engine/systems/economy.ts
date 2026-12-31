@@ -40,6 +40,9 @@ function shock(x: number, h: number): number {
 /** Fiscal changes bite harder in slumps and less in booms (IMF: +60% to −40%). */
 export const slumpFactor = (p: Params, gap: number) => clamp(1 - p.fiscal.perGap * gap, 0.6, 1.6);
 
+/** Weight of what farmers are paid in what people spend: most of it in poor countries, little in rich ones (Engel's law). */
+export const foodWeight = (y: number) => 0.25 * clamp(0.5 * (y / 2000) ** -0.45, 0.06, 0.6);
+
 /** Output gap from recent changes in taxes and spending. War spending of a country fought over is not a boost. */
 function fiscalGap(st: WorldState, p: Params, c: number): number {
   const { f } = st, k = p.fiscal, m = k.spendMultiplier * f.absorb[c] * (1 - Math.min(0.9, f.tradeShare[c] / 200));
@@ -60,8 +63,31 @@ export function spendingGoal(st: WorldState, p: Params, c: number): { goal: numb
 }
 
 export function labour(st: WorldState, c: number): number {
-  return st.f.p1[c] * st.f.lfRate[c] * (1 - st.f.unemp[c] / 100);
+  return (st.f.p1[c] * st.f.lfRate[c] + st.f.p2[c] * st.f.oldWork[c]) * (1 - st.f.unemp[c] / 100);
 }
+
+/** Old people nobody works for but others: over-65s who do not work, per worker of 15 to 64 or older. */
+const elderly = (st: WorldState, c: number) => (st.f.p2[c] * (1 - st.f.oldWork[c])) / (st.f.p1[c] + st.f.p2[c] * st.f.oldWork[c]);
+
+/** How productive the best economies are: average ln A of the most productive ones, together a twentieth of the world's
+ *  workers. One country's lucky decade does not move the world's knowledge. */
+export function frontier(st: WorldState, p: Params): number {
+  const { f, n } = st, L = Float64Array.from({ length: n }, (_, c) => labour(st, c)), all = L.reduce((s, x) => s + x, 0);
+  let left = p.frontier.workers * all, s = 0, w = 0;
+  for (const c of Array.from({ length: n }, (_, c) => c).filter((c) => L[c] >= p.frontierMinLabor).sort((a, b) => f.A[b] - f.A[a] || a - b)) {
+    const l = Math.min(left, L[c]); s += l * Math.log(f.A[c]); w += l; left -= l;
+    if (left <= 0) break;
+  }
+  return w > 0 ? s / w : 0;
+}
+/** People who can find new ideas: workers × schooling², counting for less the further their country is behind. */
+function minds(st: WorldState, lnAf: number): number {
+  const { f } = st; let s = 0;
+  for (let c = 0; c < st.n; c++) if (f.A[c] > 0) s += labour(st, c) * (f.eduYears[c] / 13) ** 2 * Math.min(1, (f.A[c] / Math.exp(lnAf)) ** 2);
+  return s;
+}
+/** After the schooling data is in. */
+export function initFrontier(st: WorldState, p: Params): void { st.g.lnAf0 = frontier(st, p); st.g.minds0 = minds(st, st.g.lnAf0); }
 
 export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
   const { f } = st, atWar = new Set(b.meta.conflict.active.flatMap((w) => (w.kind === 'interstate' ? [...w.a, ...w.b] : [])));
@@ -81,7 +107,7 @@ export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
     f.A[c] = Y / (f.K[c] ** p.alpha * labour(st, c) ** (1 - p.alpha));
     f.sStruct[c] = f.sInv[c] = clamp(v('investment') / 100, 0.05, 0.6);
     const own = p.cycleOwn, sd = usualSd * (clamp(v('growthSd') / 100, 0.005, 0.08) / usualSd) ** own.carryOver;
-    f.cycleSd[c] = Math.max(own.least * sd, Math.sqrt(Math.max(0, sd * sd - own.other ** 2))) / own.amplify / cycleScale(p.cycleRho);
+    f.cycleSd[c] = Math.max(own.least * sd, Math.sqrt(Math.max(0, sd * sd - own.other ** 2 - ((v('agriShare') / 100) * bc.earth!.sd) ** 2))) / own.amplify / cycleScale(p.cycleRho);
     f.wgiVoice[c] = v('wgiVoice'); f.wgiStability[c] = v('wgiStability'); f.wgiEffectiveness[c] = v('wgiEffectiveness');
     f.wgiRuleOfLaw[c] = v('wgiRuleOfLaw'); f.wgiCorruption[c] = v('wgiCorruption');
     f.absorb[c] = 1 / (1 + Math.exp(-p.absorbSlope * f.wgiEffectiveness[c]));
@@ -112,6 +138,15 @@ export function initEconomy(st: WorldState, b: Baseline, p: Params): void {
 /** Residuals against the income curves (must run after demography init so GDP per capita is defined). */
 export function initEconomyResiduals(st: WorldState, b: Baseline): void {
   const cv = b.meta.curves, f = st.f;
+  // government effectiveness against ln income across countries (least squares)
+  let mx = 0, my = 0, sxy = 0, sxx = 0;
+  for (let c = 0; c < st.n; c++) { mx += Math.log(gdpPppPc(st, c)) / st.n; my += f.wgiEffectiveness[c] / st.n; }
+  for (let c = 0; c < st.n; c++) { const d = Math.log(gdpPppPc(st, c)) - mx; sxy += d * (f.wgiEffectiveness[c] - my); sxx += d * d; }
+  st.g.instB = sxy / sxx; st.g.instA = my - st.g.instB * mx;
+  for (let c = 0; c < st.n; c++) {
+    f.instResid[c] = f.wgiEffectiveness[c] - st.g.instA - st.g.instB * Math.log(gdpPppPc(st, c));
+    f.old0[c] = elderly(st, c); f.oldPrev[c] = f.p2[c] / f.p1[c]; f.workPrev[c] = labour(st, c); f.pop0[c] = f.peoplePrev[c] = f.p0[c] + f.p1[c] + f.p2[c];
+  }
   for (let c = 0; c < st.n; c++) {
     const y = gdpPppPc(st, c);
     f.agriResid[c] = f.agriShare[c] - curveAt(cv.agriShare, y) / 100;
@@ -133,7 +168,7 @@ export const interestBurden = (st: WorldState, p: Params, c: number) => { const 
 export function stopPaying(st: WorldState, p: Params, c: number, burden = interestBurden(st, p, c)): void {
   const { f } = st, D = p.default, Y = f.gdp[c], d = f.debt[c] / Y;
   st.events.push({ d: st.day, k: 'sovereign_default', c, v: d, x: { debtRatio: d, burden } });
-  f.debt[c] *= 1 - D.haircut;
+  f.debt[c] = Math.min(f.debt[c] * (1 - D.haircut), D.bearable * Y); // a hopeless debt is written off further
   f.shutOut[c] = D.shutOut;
   f.debtRatio0[c] = f.debt[c] / Y; // new reference: premium and fiscal reaction re-anchor after restructuring
   f.cycle[c] -= D.outputLoss;
@@ -152,8 +187,10 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   st.g.demand = demand;
   st.g.oilDln = st.g.oilLn - oilPrev;
 
-  let lnAf = -Infinity;
-  for (let c = 0; c < n; c++) if (labour(st, c) >= p.frontierMinLabor) lnAf = Math.max(lnAf, Math.log(f.A[c]));
+  // new ideas come from people, and get harder to find the more is known (Jones 1995, Bloom et al. 2020)
+  const lnAf = frontier(st, p), F = p.frontier, rhoW = Math.exp(-DT / F.waveYears);
+  st.g.wave = rhoW * st.g.wave + F.wave * Math.sqrt(1 - rhoW * rhoW) * oilRng.normal();
+  const newIdeas = Math.min(F.most, p.frontierGrowth * (minds(st, lnAf) / st.g.minds0) * Math.exp(-F.harder * (lnAf - st.g.lnAf0) + st.g.wave));
   // foreign demand: export-share-weighted output of partners relative to what was expected of them
   const spill = Float64Array.from({ length: n }, (_, c) => {
     let s = 0, x = 0;
@@ -167,8 +204,9 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     let impW = 0, impLnA = 0;
     for (let k = 0; k < ps.length; k++) { const w = trade.a[ps[k]] * f.gdp[ps[k]] * trade.dist[c][k] * trade.mult[c][k]; impW += w; impLnA += w * Math.log(f.A[ps[k]]); } // w ∝ imports of c from j
     const partnerGap = impW > 0 ? impLnA / impW - lnA : 0;
-    const gap = Math.max(0, p.trade.frontierWeight * (lnAf - lnA) + (1 - p.trade.frontierWeight) * partnerGap);
-    growthA[c] = p.frontierGrowth + p.catchUp * f.absorb[c] * gap
+    // whoever is ahead of the rest has less to copy and more to lose: luck does not add up forever
+    const gap = Math.max(Math.min(0, lnAf - lnA), p.trade.frontierWeight * (lnAf - lnA) + (1 - p.trade.frontierWeight) * partnerGap);
+    growthA[c] = newIdeas + p.catchUp * f.absorb[c] * gap
       - p.fiscal.taxDrag * (f.revShare[c] - f.revRef[c]) + p.fiscal.civilGain * (f.civShare[c] - f.civRef[c]) + p.trade.scarring * spill[c];
   }
   // persistent growth regimes: AR(1) deviation of TFP growth (one draw per country per quarter, in index order)
@@ -179,7 +217,9 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
   const world = shock(rng.normal(), p.shockTail), wg = Math.sqrt(p.globalShockShare), wi = Math.sqrt(1 - p.globalShockShare);
   for (let c = 0; c < n; c++) f.cycle[c] = p.cycleRho * f.cycle[c] + f.cycleSd[c] * (wg * world + wi * shock(rng.normal(), p.shockTail));
   // 3. output gaps: own cycle + foreign demand + oil terms of trade + fiscal impulse
-  const gapNew = Float64Array.from({ length: n }, (_, c) => f.cycle[c] + spill[c] + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c));
+  const gapNew = Float64Array.from({ length: n }, (_, c) => f.cycle[c] + spill[c] + p.oil.incomeEffect * f.oilExp[c] * st.g.oilLn + fiscalGap(st, p, c)
+    // a bad harvest is lost output where many farm (crops are about half of what farmers earn, and dearer when scarce); dear food is good for those who sell it and bad for those who buy
+    + clamp(0.35 * f.agriShare[c] * (f.harvest[c] - 1) + 0.3 * f.foodBill[c] * (1 - Math.exp(-st.g.foodPrice)), -0.15, 0.1));
   const adapt = 1 - Math.exp(-DT / p.fiscal.adaptYears), adjust = 1 - Math.exp(-DT / p.fiscal.adjustYears), settle = 1 - Math.exp(-DT / p.fiscal.growthYears), learn = 1 - Math.exp(-DT / p.trade.trendYears);
   for (let c = 0; c < n; c++) {
     f.A[c] *= Math.exp(growthA[c] * DT);
@@ -196,7 +236,7 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     f.sInv[c] = clamp(f.sStruct[c] + p.investCyclical * f.gap[c], 0.05, 0.6);
     f.K[c] += (f.sInv[c] * Y - p.delta * f.K[c]) * DT;
     // inflation (annual %): expectations + Phillips curve + energy pass-through (annualised quarterly log change)
-    const piQ = f.piE[c] + p.inflation.phillips * 100 * f.gap[c] + p.oil.cpiWeight * st.g.oilDln * 400;
+    const piQ = f.piE[c] + p.inflation.phillips * 100 * f.gap[c] + p.oil.cpiWeight * st.g.oilDln * 400 + 100 * foodWeight(gdpPppPc(st, c)) * st.g.foodDln;
     const surprise = piQ - f.piE[c];
     f.inflation[c] += (piQ - f.inflation[c]) * 0.25; // smoothed to approximate a year-on-year rate
     const cred = f.absorb[c];
@@ -209,15 +249,15 @@ export function economyQuarterly(st: WorldState, p: Params, rng: Rng, oilRng: Rn
     // how far the balance is from the one the government aims for, once its tax plans are carried out. After a default
     // nobody lends to it for years: it has to live within its means, and soon
     const { goal } = spendingGoal(st, p, c), speed = shut ? 1 - Math.exp(-DT / D.adjustYears) : adjust;
-    const short = (shut ? Math.max(goal, interest / Y) : goal) - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c]);
+    const short = (shut ? Math.max(goal, interest / Y) : goal) - (taxPlan(st, p, c) - f.milexShare[c] - f.civShare[c] - f.elder[c]);
     f.shutOut[c] = Math.max(0, f.shutOut[c] - DT);
     // what an order fixed stays; the rest has to make up for it. Nobody can order money that lenders refuse
     const byTaxes = f.held[c] & HELD.taxes ? 0 : p.budget.byTaxes, told = f.held[c] & HELD.spending && !(shut && short > 0);
-    if (byTaxes) f.rev0[c] = Math.max(0.02, f.rev0[c] + byTaxes * speed * short);
+    if (byTaxes) f.rev0[c] = Math.max(0.02, Math.min(Math.max(p.fiscal.mostTaxes, f.rev0[c]), f.rev0[c] + byTaxes * speed * short));
     f.civShare[c] = Math.max(p.fiscal.floor * f.civRef[c], told ? f.civShare[c] + (f.civGoal[c] - f.civShare[c]) * adjust : f.civShare[c] - (1 - byTaxes) * speed * short);
     // shortcut: gross debt floors at 0; surpluses beyond that are not tracked as sovereign assets.
     // In a slump output falls but what was promised is still paid, so the same spending is a larger share of it.
-    const primary = f.civShare[c] * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + (shut ? 0 : p.budget.offBudget);
+    const primary = (f.civShare[c] + f.elder[c]) * (1 - f.gap[c]) + f.milexShare[c] - f.revShare[c] + (shut ? 0 : p.budget.offBudget);
     f.debt[c] = Math.max(0, f.debt[c] * Math.exp((-surprise / 100) * DT) + (primary * Y + interest) * DT);
     // Sovereign default: when interest absorbs more revenue than the state can spare, debt is restructured with a haircut
     // and output falls.
@@ -238,5 +278,31 @@ export function economyYearly(st: WorldState, b: Baseline, p: Params, trade: Tra
     f.indShare[c] += (clamp(curveAt(cv.industryShare, y) / 100 + f.indResid[c], 0.05, 0.85) - f.indShare[c]) * relax;
     f.sStruct[c] += (clamp(curveAt(cv.investment, y) / 100 + f.invResid[c], 0.05, 0.6) - f.sStruct[c]) * relax;
     f.tradeShare[c] = tradeOpenness(trade, f.gdp, c, W);
+    // ageing: pensions and care for more old people per worker than at the start, as far as the state looks after them at all.
+    // Governments make people work longer and cut what each gets; both hurt them at the polls (politics.ts)
+    const G = p.ageing, ratio = elderly(st, c), more = Math.max(0, ratio - f.old0[c]), covered = clamp((y / 25000) ** 0.7, 0.1, 1);
+    f.oldWork[c] += (Math.min(G.work, G.workPer * more) - f.oldWork[c]) * 0.1;
+    f.elder[c] += (G.cost * covered * more - f.elder[c]) * 0.3;
+    f.elderCut[c] = G.cut * covered * more;
+    f.elderUsed[c] += (f.elderCut[c] - f.elderUsed[c]) * 0.1;
+    // the same fields for more farmers: each has less (diminishing returns), which the next generation's growth has to make up for
+    const people = f.p0[c] + f.p1[c] + f.p2[c];
+    f.A[c] *= Math.exp(-p.crowding * f.agriShare[c] * clamp(Math.log(people / f.peoplePrev[c]), -0.05, 0.05)); f.peoplePrev[c] = people;
+    if (y < p.subsistence) f.A[c] *= 1.08; // below this people barter and grow their own: an economy does not vanish while they live
+    // older workforces adopt and start less
+    const old = f.p2[c] / f.p1[c], work = labour(st, c);
+    f.A[c] *= Math.exp(-G.slower * clamp(Math.log(old / f.oldPrev[c]), -0.05, 0.05)); f.oldPrev[c] = old;
+    // where workers vanish, houses, shops and factories stand empty and fall apart
+    const gone = Math.max(0, 1 - work / f.workPrev[c]); f.workPrev[c] = work;
+    f.K[c] *= 1 - p.stranded * gone;
+    // institutions: slowly toward what is usual at the country's income, undone by war and disorder
+    const I = p.institutions, was = f.wgiEffectiveness[c];
+    f.instResid[c] *= Math.exp(-1 / I.residualYears);
+    const usual = st.g.instA + st.g.instB * Math.log(y) + f.instResid[c] - I.war * f.warLoad[c] - I.unrest * Math.max(0, f.unrest[c] - 0.4);
+    f.wgiEffectiveness[c] = clamp(was + (usual - was) / I.years, -2.5, 2.5);
+    f.absorb[c] = 1 / (1 + Math.exp(-p.absorbSlope * f.wgiEffectiveness[c]));
+    // a state that works better is also more trusted and calmer
+    const step = I.stability * (f.wgiEffectiveness[c] - was), lg = (x: number) => Math.log(x / (1 - x)), lo = (z: number) => 1 / (1 + Math.exp(-z));
+    f.legit0[c] = clamp(lo(lg(clamp(f.legit0[c], 0.02, 0.98)) + step), 0.02, 0.98); f.unrest0[c] = clamp(lo(lg(clamp(f.unrest0[c], 0.02, 0.98)) - step), 0.02, 0.98);
   }
 }

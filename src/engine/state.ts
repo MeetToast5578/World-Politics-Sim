@@ -7,7 +7,10 @@ import type { NewState } from './systems/secession';
 export const FIELDS = [
   // demography: broad-age aggregates (derived from cohorts), vital rates, life-table and fertility parameters
   'p0', 'p1', 'p2', 'tfr', 'lifeExp', 'e0F', 'e0M', 'u5F', 'u5M', 'srb', 'mab', 'fertK',
-  'silA1F', 'silA2F', 'silA1M', 'silA2M', 'migRate', 'births', 'deaths', 'netMig', 'phase3Years',
+  'silA1F', 'silA2F', 'silA1M', 'silA2M', 'births', 'deaths', 'netMig', 'phase3Years',
+  // tfrLong: ln of the fertility it settles at; migration: what of its leaving and its pull has no reason in the model (ln), arrivals
+  // a year over the people there (a five-year average) and at the start
+  'tfrLong', 'leaveResid', 'drawResid', 'arrivals', 'arrivals0',
   'tfrResid', 'e0FResid', 'e0MResid', 'u5FResid', 'u5MResid', 'mabResid', 'urban',
   // economy (constant base-year USD, annualised flows)
   // trend: ln of the productivity its partners expect: grows as usual, takes years to follow a jump
@@ -51,6 +54,18 @@ export const FIELDS = [
   // banking crises (systems/finance.ts): years into the current crisis (0 none), day the last one started
   'crisis', 'crisisLast',
   'eduYears', 'eduYears0', 'eduExp', 'eduExpResid', 'eduPipe', 'eduEntry0', 'learn', 'learnAdult', 'learnResid',
+  // ageing (economy.ts): over-65s at work (share), old people per worker at the start and last year, extra spending on them (share of
+  // GDP), what was cut from their pensions and what of it they are used to; workers last year; institutions beyond what income explains
+  'oldWork', 'old0', 'oldPrev', 'elder', 'elderCut', 'elderUsed', 'workPrev', 'peoplePrev', 'pop0', 'instResid',
+  // the best income in living memory (ln GDP per person, fading), as people compare
+  'best',
+  // the planet (systems/earth.ts): average temperature, share of people below 5 m, dry (uses more water than falls), swing of
+  // harvests and what one degree of El Niño does to them, this year's and last year's harvest (1 = normal); Mcal the fields give
+  // in a normal year and could give at best; kcal a person needs a day (feed included) and at the start, income at the start;
+  // share of GDP it can spend on food from abroad, net sales of food (share of GDP), share of a bare diet missing;
+  // kg of CO2 per dollar; grief: share of the people lately killed by disasters, hunger, disease and war (fades in years)
+  'temp', 'low', 'dry', 'harvestSd', 'nino', 'harvest', 'harvestPrev', 'foodCap', 'foodPot', 'foodNeed', 'foodNeed0', 'incomeFood',
+  'foodPay', 'foodBill', 'hunger', 'co2Int', 'grief',
   // governance (static in Phase 1, WGI scale ≈ -2.5..2.5)
   'wgiVoice', 'wgiStability', 'wgiEffectiveness', 'wgiRuleOfLaw', 'wgiCorruption',
 ] as const;
@@ -62,7 +77,13 @@ export type Field = (typeof FIELDS)[number];
 // offCivil: civil-conflict onset; offWar: how readily governments escalate a crisis (same method); warSeq, crisisSeq: next ids
 // ethIn, ethEx: normalisers that make the groups' inclusion and exclusion hazards average to EPR's rates at t0
 export const GLOBALS = ['oilLn', 'oilDln', 'demand', 'coupBase', 'offCrisis', 'offSanction', 'offJoin', 'offLeave', 'offPact', 'offCivil', 'offWar', 'milNorm', 'warSeq', 'crisisSeq', 'player', // player: the country somebody else decides for, −1 if none
-   'ethIn', 'ethEx', 'offBank', 'finCycle'] as const;
+   'ethIn', 'ethEx', 'offBank', 'finCycle',
+  // knowledge: ln productivity of the best and the people who find ideas, at the start; good and bad spells of invention (ln)
+  'lnAf0', 'minds0', 'wave', 'instA', 'instB',
+  // the planet: °C above 1850-1900, sea level above the start (m), Gt CO2 a year now and at the start, how fast economies get
+  // cleaner in the end (drawn per world), El Niño index this and last year, sunlight lost to eruptions (as ln harvest); world
+  // food stores (share of a year's needs), ln food price and its last change; an epidemic under way (share killed), who it kills, its year
+  'warming', 'sea', 'emitted', 'emitted0', 'decarb', 'enso', 'ensoPrev', 'dim', 'foodStock', 'foodPrice', 'foodDln', 'foodScale', 'plague', 'plagueOld', 'plagueYear'] as const;
 
 /** Per-pair diplomatic state (pair list in systems/diplomacy.ts PairNet; i < j). sancIJ: sanctions by i on j;
  *  claim: weight of a quarrel no settlement has ended (0 none, 1 a claim to the whole country). */
@@ -176,7 +197,7 @@ export function createState(baseline: Baseline, seed: number, startDate?: string
   const idx = new Map(cs.map((c, i) => [c.id, i]));
   const startDay = parseDate(startDate ?? baseline.meta.startDate);
   const st: WorldState = {
-    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { oilLn: 0, oilDln: 0, demand: 0, coupBase: 0, offCrisis: 0, offSanction: 0, offJoin: 0, offLeave: 0, offPact: 0, offCivil: 0, offWar: 0, milNorm: 0, warSeq: 1, crisisSeq: 1, player: -1, ethIn: 1, ethEx: 1, offBank: 0, finCycle: 0 },
+    version: 1, seed: seed >>> 0, startDay, day: startDay, n, ids: cs.map((c) => c.id), f, cohorts: new Float64Array(n * 2 * AGES), g: { ...(Object.fromEntries(GLOBALS.map((k) => [k, 0])) as Record<Global, number>), warSeq: 1, crisisSeq: 1, player: -1, ethIn: 1, ethEx: 1 },
     pair: Object.fromEntries(PAIR_FIELDS.map((k) => [k, new Float64Array(0)])) as Record<PairField, Float64Array>, treaties: [], wars: [], crises: [], refugees: [], newStates: [], groups: [], nOrg: 0, orgIds: [], orgMember: new Uint8Array(0), orgMember0: new Uint8Array(0),
     nRel: baseline.meta.religions.length, religion: new Float64Array(n * baseline.meta.religions.length),
     regionOwner: Int16Array.from(baseline.regions.map((r) => (r.owner == null ? -1 : idx.get(r.owner) ?? -1))),
